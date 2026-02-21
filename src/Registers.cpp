@@ -15,6 +15,8 @@ namespace riscv_tlm {
         CSR[CSR_MISA] = MISA_MXL | MISA_M_EXTENSION | MISA_C_EXTENSION
                         | MISA_A_EXTENSION | MISA_I_BASE;
         CSR[CSR_MSTATUS] = MISA_MXL;
+        CSR[CSR_UEPC] = 0;
+        CSR[CSR_USTATUS] = 0;
     }
 
     template<>
@@ -103,6 +105,8 @@ namespace riscv_tlm {
         CSR[CSR_MISA] = (((std::uint64_t) 0x02) << 30) | MISA_M_EXTENSION | MISA_C_EXTENSION
                         | MISA_A_EXTENSION | MISA_I_BASE;
         CSR[CSR_MSTATUS] = MISA_MXL;
+        CSR[CSR_UEPC] = 0;
+        CSR[CSR_USTATUS] = 0;
     }
 
     template<>

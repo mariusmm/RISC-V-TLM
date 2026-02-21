@@ -51,7 +51,7 @@ Brief description of the modules:
 * Memory: Memory highly based on TLM-2 example with read file capability
 * Registers: Implements the register file, PC register & CSR registers
 * Instruction: Decodes instruction type and keeps instruction field
-* BASE_ISA: Executes Base ISA, Zifencei and Zicsr.
+* BASE_ISA: Executes Base ISA, Zifencei (FENCE.I) and Zicsr. Misaligned load/store raise traps (LOAD_ADDR_MISALIGN / STORE_AMO_ADDR_MISALIGN) per RISC-V option.
   * C_extension: Decodes & Executes Compressed instructions (C extension)
   * M_extension: Decodes & Executes Multiplication and Division instructions (M extension)
   * A_extension: Decodes & Executes Atomic instructions (A extension)
