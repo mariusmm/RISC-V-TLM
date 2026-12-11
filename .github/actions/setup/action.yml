@@ -1,0 +1,71 @@
+name: Set up RISC-V-TLM build and test dependencies
+description: Installs the host packages, SystemC (cached) and, optionally, the RISC-V toolchain (cached)
+
+inputs:
+  systemc-version:
+    description: SystemC release tag
+    default: "3.0.2"
+  toolchain:
+    description: Install the xPack riscv-none-elf-gcc toolchain (with newlib)
+    default: "false"
+  toolchain-version:
+    description: xPack riscv-none-elf-gcc version
+    default: "15.2.0-1"
+
+runs:
+  using: composite
+  steps:
+    - name: Install host packages
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -qy --no-install-recommends cmake ninja-build g++ clang libboost-dev libspdlog-dev
+
+    - name: Restore SystemC
+      id: systemc-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/systemc-${{ inputs.systemc-version }}
+        key: systemc-${{ inputs.systemc-version }}-${{ runner.os }}-${{ runner.arch }}-gcc-cxx17-v1
+
+    - name: Build SystemC
+      if: steps.systemc-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$RUNNER_TEMP/systemc-src"
+        curl -sSL "https://github.com/accellera-official/systemc/archive/refs/tags/${{ inputs.systemc-version }}.tar.gz" \
+          | tar xz -C "$RUNNER_TEMP/systemc-src" --strip-components=1
+        cmake -S "$RUNNER_TEMP/systemc-src" -B "$RUNNER_TEMP/systemc-build" -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+          -DCMAKE_INSTALL_PREFIX="$HOME/systemc-${{ inputs.systemc-version }}"
+        cmake --build "$RUNNER_TEMP/systemc-build"
+        cmake --install "$RUNNER_TEMP/systemc-build"
+
+    - name: Export SystemC location
+      shell: bash
+      run: echo "SYSTEMC_HOME=$HOME/systemc-${{ inputs.systemc-version }}" >> "$GITHUB_ENV"
+
+    - name: Restore RISC-V toolchain
+      if: inputs.toolchain == 'true'
+      id: toolchain-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/xpack-riscv-none-elf-gcc-${{ inputs.toolchain-version }}
+        key: xpack-riscv-none-elf-gcc-${{ inputs.toolchain-version }}-${{ runner.os }}-${{ runner.arch }}
+
+    - name: Download RISC-V toolchain
+      if: inputs.toolchain == 'true' && steps.toolchain-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        v=${{ inputs.toolchain-version }}
+        curl -sSL "https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v$v/xpack-riscv-none-elf-gcc-$v-linux-x64.tar.gz" \
+          | tar xz -C "$HOME"
+
+    - name: Add RISC-V toolchain to PATH
+      if: inputs.toolchain == 'true'
+      shell: bash
+      run: |
+        echo "$HOME/xpack-riscv-none-elf-gcc-${{ inputs.toolchain-version }}/bin" >> "$GITHUB_PATH"
+        echo "RISCV_PREFIX=riscv-none-elf-" >> "$GITHUB_ENV"

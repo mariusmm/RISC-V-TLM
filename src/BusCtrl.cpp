@@ -8,6 +8,9 @@
 
 #include "BusCtrl.h"
 
+#include <algorithm>
+#include <cstring>
+
 namespace riscv_tlm {
 
     SC_HAS_PROCESS(BusCtrl);
@@ -27,6 +30,18 @@ namespace riscv_tlm {
 
     void BusCtrl::b_transport(tlm::tlm_generic_payload &trans,
                               sc_core::sc_time &delay) {
+
+        if (tohost_enabled && trans.get_address() == tohost_address
+            && trans.get_command() == tlm::TLM_WRITE_COMMAND) {
+            std::uint32_t value = 0;
+            std::memcpy(&value, trans.get_data_ptr(),
+                        std::min<std::size_t>(trans.get_data_length(), sizeof(value)));
+            tohost_written = true;
+            tohost_value = value;
+            trans.set_response_status(tlm::TLM_OK_RESPONSE);
+            sc_core::sc_stop();
+            return;
+        }
 
         sc_dt::uint64 adr = trans.get_address() / 4;
 

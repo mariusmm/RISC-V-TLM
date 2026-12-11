@@ -1,0 +1,15 @@
+# riscv-tests known to fail on RV64. One test name per line; text after the name is a comment.
+# Remove a line in the same change that makes the test pass.
+rv64ui-p-ma_data            misaligned load/store: the model traps, the test expects hardware support or emulation
+rv64um-p-div                host SIGFPE crash on INT64_MIN / -1
+rv64um-p-rem                host SIGFPE crash on INT64_MIN % -1
+rv64um-p-divw               DIVW result
+rv64um-p-divuw              DIVUW result
+rv64ua-p-amoadd_d           no 64-bit AMOs (#32)
+rv64ua-p-amoand_d           no 64-bit AMOs (#32)
+rv64ua-p-amomaxu_d          no 64-bit AMOs (#32)
+rv64ua-p-amomin_d           no 64-bit AMOs (#32)
+rv64ua-p-amoswap_d          no 64-bit AMOs (#32)
+rv64ua-p-amoxor_d           no 64-bit AMOs (#32)
+rv64mi-p-mcsr               misa.MXL / CSR values on RV64 (#31)
+rv64mi-p-sbreak             EBREAK stops the simulation instead of only trapping

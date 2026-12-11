@@ -1,0 +1,12 @@
+# riscv-arch-test known to fail on RV64. One test per line; text after the name is a comment.
+# Remove a line in the same change that makes the test pass.
+rv64i_m/C/cebreak-01                 EBREAK stops the simulation instead of only trapping
+rv64i_m/privilege/ebreak             EBREAK stops the simulation instead of only trapping
+rv64i_m/privilege/misalign-ld-01         reference assumes misaligned access in hardware; the model traps (also allowed)
+rv64i_m/privilege/misalign-lh-01         reference assumes misaligned access in hardware; the model traps (also allowed)
+rv64i_m/privilege/misalign-lhu-01        reference assumes misaligned access in hardware; the model traps (also allowed)
+rv64i_m/privilege/misalign-lw-01         reference assumes misaligned access in hardware; the model traps (also allowed)
+rv64i_m/privilege/misalign-lwu-01        reference assumes misaligned access in hardware; the model traps (also allowed)
+rv64i_m/privilege/misalign-sd-01         reference assumes misaligned access in hardware; the model traps (also allowed)
+rv64i_m/privilege/misalign-sh-01         reference assumes misaligned access in hardware; the model traps (also allowed)
+rv64i_m/privilege/misalign-sw-01         reference assumes misaligned access in hardware; the model traps (also allowed)

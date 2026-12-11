@@ -1,0 +1,15 @@
+# Keep local build trees and test-suite checkouts out of the Docker build context
+.git
+build
+build-*
+cmake-build-*
+systemc-*
+riscv-arch-test
+riscv-config
+riscv-tests
+spdlog/_builds
+spdlog/install
+.cache
+.cursor
+.idea
+.vscode

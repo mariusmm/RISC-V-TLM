@@ -5,7 +5,7 @@
 ## cmake ../ -DCMAKE_CXX_STANDARD=17
 ## make
 
-cmake_minimum_required(VERSION 3.1)
+cmake_minimum_required(VERSION 3.16)
 project(RISCV_TLM)
 
 # specify the C++ standard
@@ -23,6 +23,25 @@ set(CMAKE_PREFIX_PATH ${_SYSTEMC_PREFIX};$ENV{BOOST_ROOT};$ENV{SYSTEMC_HOME};$EN
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_compile_options(-O3 -g -Wall -Wextra -Wunused-function -Wpedantic)
+
+# The code uses [[likely]]/[[unlikely]] (C++20) in C++17 mode; GCC accepts them silently
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options(-Wno-c++20-attribute-extensions)
+endif()
+# SC_HAS_PROCESS is deprecated in SystemC 3 but still needed for SystemC 2.3
+add_compile_definitions(SC_ALLOW_DEPRECATED_IEEE_API)
+
+option(RISCV_TLM_WERROR "Treat compiler warnings as errors" OFF)
+if (RISCV_TLM_WERROR)
+    add_compile_options(-Werror)
+endif()
+
+# Sanitizers for CI, e.g. -DRISCV_TLM_SANITIZE=address,undefined
+set(RISCV_TLM_SANITIZE "" CACHE STRING "Comma-separated list of sanitizers to enable")
+if (RISCV_TLM_SANITIZE)
+    add_compile_options(-fsanitize=${RISCV_TLM_SANITIZE} -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=${RISCV_TLM_SANITIZE})
+endif()
 
 include_directories(./inc/)
 file(GLOB SRC "./src/*.cpp")
