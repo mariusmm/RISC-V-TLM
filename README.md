@@ -83,11 +83,14 @@ The main memory depends on the profile (`-P`); `-m` and `-b` change its size and
 | 0x00000000 | Memory | Main memory, `embedded` profile (16 MiB by default) |
 | 0x80000000 | Memory | Main memory, `linux` profile (128 MiB by default) |
 | 0x40000000 | Trace | Output data to xterm |
-| 0x40004000 | Timer | LSB Timer |
-| 0x40004004 | Timer | MSB Timer |
-| 0x40004008 | Timer | MSB Timer Comparator |
-| 0x4000400C | Timer | LSB Timer Comparator |
+| 0x02000000 | CLINT | `linux` profile only: msip (+0x0), mtimecmp (+0x4000), mtime (+0xBFF8); 10 MHz |
+| 0x40004000 | Timer | `embedded` profile only: LSB Timer |
+| 0x40004004 | Timer | `embedded` profile only: MSB Timer |
+| 0x40004008 | Timer | `embedded` profile only: MSB Timer Comparator |
+| 0x4000400C | Timer | `embedded` profile only: LSB Timer Comparator |
 | 0x90000000 and above | - | `embedded` profile only: any access stops the simulation (legacy end of test) |
+
+With the `linux` profile the `time` CSR reads the CLINT `mtime` counter (10 MHz); with the `embedded` profile it counts nanoseconds.
 
 An access to any other address raises an access fault (instruction 1, load 5, store/AMO 7).
 

@@ -15,6 +15,7 @@
 #include "tlm.h"
 #include "tlm_utils/simple_initiator_socket.h"
 #include "tlm_utils/simple_target_socket.h"
+#include "tlm_utils/multi_passthrough_target_socket.h"
 
 #include "BASE_ISA.h"
 #include "C_extension.h"
@@ -64,7 +65,8 @@ namespace riscv_tlm {
          * @param trans transction to perform (empty)
          * @param delay time to annotate
          */
-        tlm_utils::simple_target_socket<CPU> irq_line_socket;
+        /* Interrupt lines: any number of devices (legacy Timer, CLINT, PLIC) bind here */
+        tlm_utils::multi_passthrough_target_socket<CPU> irq_line_socket;
 
         /**
         * @brief DMI pointer is not longer valid
@@ -93,6 +95,10 @@ namespace riscv_tlm {
          */
         virtual void call_interrupt(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) = 0;
+
+        void irq_b_transport(int /* id */, tlm::tlm_generic_payload &trans, sc_core::sc_time &delay) {
+            call_interrupt(trans, delay);
+        }
 
         /**
          * @brief Boot convention of OpenSBI and Linux: a0 = hart ID, a1 = device tree address

@@ -163,7 +163,18 @@ namespace riscv_tlm {
         /* The device sends its mcause value (interrupt bit and code) as a 32-bit word */
         std::uint32_t cause = 0;
         memcpy(&cause, m_trans.get_data_ptr(), std::min<std::size_t>(sizeof(cause), m_trans.get_data_length()));
-        register_bank->raiseHwInterrupt(cause & 0x3F);
+        /* The address says whether the line pulses (legacy Timer) or is a level (CLINT, PLIC) */
+        switch (m_trans.get_address()) {
+            case platform::IRQ_LEVEL_HIGH:
+                register_bank->setHwLevel(cause & 0x3F, true);
+                break;
+            case platform::IRQ_LEVEL_LOW:
+                register_bank->setHwLevel(cause & 0x3F, false);
+                break;
+            default:
+                register_bank->raiseHwInterrupt(cause & 0x3F);
+                break;
+        }
         m_trans.set_response_status(tlm::TLM_OK_RESPONSE);
         delay = sc_core::SC_ZERO_TIME;
     }

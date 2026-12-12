@@ -17,6 +17,7 @@
 #include "systemc"
 
 #include "tlm.h"
+#include "Platform.h"
 #include "tlm_utils/simple_initiator_socket.h"
 #include "tlm_utils/simple_target_socket.h"
 
@@ -71,6 +72,8 @@ namespace riscv_tlm {
          */
         tlm_utils::simple_initiator_socket<BusCtrl> timer_socket;
 
+        tlm_utils::simple_initiator_socket<BusCtrl> clint_socket;
+
         /**
          * @brief constructor
          * @param name module's name
@@ -110,10 +113,14 @@ namespace riscv_tlm {
          * Accesses outside the main memory and the devices get TLM_ADDRESS_ERROR_RESPONSE,
          * which the CPU turns into an access fault.
          */
-        void setMemoryMap(std::uint64_t ram_base, std::uint64_t ram_size, bool legacy_tohost) {
+        /**
+         * @param legacy embedded map: legacy Timer and "0x90000000 and above ends the run";
+         *        otherwise (linux) the CLINT
+         */
+        void setMemoryMap(std::uint64_t ram_base, std::uint64_t ram_size, bool legacy) {
             ram_start = ram_base;
             ram_length = ram_size;
-            legacy_tohost_enabled = legacy_tohost;
+            legacy_map = legacy;
         }
 
         bool toHostWritten() const { return tohost_written; }
@@ -126,7 +133,7 @@ namespace riscv_tlm {
     private:
         std::uint64_t ram_start = 0;
         std::uint64_t ram_length = 0x1000000;
-        bool legacy_tohost_enabled = true;
+        bool legacy_map = true;
         bool tohost_enabled = false;
         std::uint64_t tohost_address = 0;
         bool tohost_written = false;
