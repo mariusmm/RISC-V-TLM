@@ -53,10 +53,9 @@ is_xfail() { grep -qx "$1" <<< "$xfails"; }
 
 # run_one <name> <log> <elf>: run a built test and record the result
 run_one() {
-    local name=$1 log=$2 elf=$3 result rc tohost
-    "${PREFIX}objcopy" -O ihex "$elf" "$elf.hex"
-    tohost=$("${PREFIX}nm" "$elf" | awk '$3 == "tohost" {print $1}')
-    timeout 120 "$SIM" -c -P "$PROFILE" -R "$XLEN" -H "$tohost" -M "$MAX_NS" -f "$elf.hex" >> "$log" 2>&1 < /dev/null
+    local name=$1 log=$2 elf=$3 result rc
+    # The simulator loads the ELF file and takes tohost from its symbol table
+    timeout 120 "$SIM" -c -P "$PROFILE" -R "$XLEN" -M "$MAX_NS" -f "$elf" >> "$log" 2>&1 < /dev/null
     rc=$?
     if [ $rc -eq 0 ]; then result=PASS; else result=FAIL; echo "exit code $rc" >> "$log"; fi
     record "$name" "$log" $result

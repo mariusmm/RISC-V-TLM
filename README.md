@@ -181,7 +181,13 @@ make
 ### Arguments
 -L loglevel: 3 for detailed (INFO) log, 0 to ERROR log level
 
--f filename .hex binary filename to use
+-f filename: program to run, ELF or Intel HEX (the format is detected from the content). The reset PC is the ELF entry point (or the HEX start address record); with an ELF file that has a `tohost` symbol, `-H` is not needed
+
+-l file@address (hex): load a raw binary at a physical address, e.g. `-l Image@80200000`; can be repeated (firmware, kernel, device tree, initrd)
+
+-s address (hex): reset PC (default: the entry point of `-f`, else the start of the RAM)
+
+-d address (hex): device tree address. At reset a0 = 0 (hart ID) and a1 = this address, as OpenSBI and Linux expect
 
 -D Enter in Debug mode, simulator starts gdb server (Beta)
 

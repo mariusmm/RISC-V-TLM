@@ -94,6 +94,11 @@ namespace riscv_tlm {
         virtual void call_interrupt(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) = 0;
 
+        /**
+         * @brief Boot convention of OpenSBI and Linux: a0 = hart ID, a1 = device tree address
+         */
+        virtual void setBootArguments(std::uint64_t hartid, std::uint64_t dtb_address) = 0;
+
         virtual std::uint64_t getStartDumpAddress() = 0;
         virtual std::uint64_t getEndDumpAddress() = 0;
 
@@ -174,6 +179,11 @@ namespace riscv_tlm {
         void call_interrupt(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) override;
 
+        void setBootArguments(std::uint64_t hartid, std::uint64_t dtb_address) override {
+            register_bank->setValue(Registers<BaseType>::a0, static_cast<BaseType>(hartid));
+            register_bank->setValue(Registers<BaseType>::a1, static_cast<BaseType>(dtb_address));
+        }
+
         std::uint64_t getStartDumpAddress() override;
         std::uint64_t getEndDumpAddress() override;
     }; // RV32 class
@@ -231,6 +241,11 @@ namespace riscv_tlm {
          */
         void call_interrupt(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) override;
+
+        void setBootArguments(std::uint64_t hartid, std::uint64_t dtb_address) override {
+            register_bank->setValue(Registers<BaseType>::a0, static_cast<BaseType>(hartid));
+            register_bank->setValue(Registers<BaseType>::a1, static_cast<BaseType>(dtb_address));
+        }
 
         std::uint64_t getStartDumpAddress() override;
         std::uint64_t getEndDumpAddress() override;

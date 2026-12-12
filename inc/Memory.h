@@ -58,10 +58,30 @@ namespace riscv_tlm {
         ~Memory() override;
 
         /**
-         * @brief Returns Program Counter read from hexfile
-         * @return Initial PC
+         * @brief Entry point of the program file (ELF entry or HEX start address record)
+         * @return Initial PC (0 if the file gives none)
          */
-        virtual std::uint64_t getPCfromHEX();
+        std::uint64_t getEntryPoint() const { return program_counter; }
+
+        /**
+         * @brief Load a program file: ELF (PT_LOAD segments at their physical address) or Intel HEX
+         *
+         * The format is detected from the content. Sets the entry point.
+         */
+        void loadFile(const std::string &filename);
+
+        /**
+         * @brief Load a raw binary file at a physical address
+         */
+        void loadBinary(const std::string &filename, std::uint64_t address);
+
+        /**
+         * @brief Address of the "tohost" symbol of the loaded ELF file, if it has one
+         */
+        bool getToHostSymbol(std::uint64_t &address) const {
+            address = tohost_symbol;
+            return has_tohost_symbol;
+        }
 
         // TLM-2 blocking transport method
         virtual void b_transport(tlm::tlm_generic_payload &trans,
@@ -110,6 +130,20 @@ namespace riscv_tlm {
          * @param filename file name to read
          */
         void readHexFile(const std::string &filename);
+
+        /**
+         * @brief Load an ELF file (32 or 64 bits, little endian)
+         * @param data the whole file
+         */
+        void readElfFile(const std::string &filename, const std::vector<std::uint8_t> &data);
+
+        /**
+         * @brief Copy bytes to physical memory, checking the range
+         */
+        void write(std::uint64_t address, const std::uint8_t *data, std::uint64_t length, const std::string &what);
+
+        bool has_tohost_symbol = false;
+        std::uint64_t tohost_symbol = 0;
     };
 }
 #endif /* __MEMORY_H__ */
