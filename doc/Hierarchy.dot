@@ -1,0 +1,49 @@
+// Modules of RISC-V-TLM. Render: dot -Tpng -Gdpi=96 doc/Hierarchy.dot -o doc/Hierarchy.png
+digraph Hierarchy {
+    graph [rankdir=LR, fontname="Helvetica", fontsize=13, nodesep=0.35, ranksep=0.9, compound=true,
+           label="Simulator (-P embedded | linux)", labelloc=b];
+    node  [shape=box, style="rounded,filled", fillcolor="#ffffff", fontname="Helvetica", fontsize=12];
+    edge  [fontname="Helvetica", fontsize=10, dir=both, arrowsize=0.7];
+
+    subgraph cluster_cpu {
+        label="CPU (CPURV32 / CPURV64)"; style="rounded"; color="#555555";
+        Registers [label="Registers\nCSRs, privilege mode,\ninterrupts"];
+        Decode    [label="Instruction decode\nand execute\nBASE_ISA, M, A, C"];
+        MMU       [label="MMU\nSv32 / Sv39\n(linux)", fillcolor="#e8f0fb"];
+    }
+
+    BusCtrl [label="BusCtrl\naddress decoder\n\ntest device\n0x00100000 (linux):\npower off, reboot", height=2.6];
+
+    Memory  [label="Memory\nELF, HEX, raw binaries", shape=cylinder];
+
+    subgraph cluster_embedded {
+        label="embedded profile"; style="rounded,dashed"; color="#888888";
+        Trace [label="Trace\n0x40000000"];
+        Timer [label="Timer\n0x40004000"];
+    }
+
+    subgraph cluster_linux {
+        label="linux profile"; style="rounded,dashed"; color="#3b6db3";
+        node [fillcolor="#e8f0fb"];
+        CLINT [label="CLINT\n0x02000000"];
+        PLIC  [label="PLIC\n0x0C000000"];
+        UART  [label="UART NS16550A\n0x10000000"];
+    }
+
+    Decode -> BusCtrl [label="instr_bus", ltail=cluster_cpu];
+    MMU -> BusCtrl    [label="data_bus", ltail=cluster_cpu];
+
+    BusCtrl -> Memory [label="memory_socket"];
+    BusCtrl -> Trace  [label="trace_socket"];
+    BusCtrl -> Timer  [label="timer_socket"];
+    BusCtrl -> CLINT  [label="clint_socket"];
+    BusCtrl -> PLIC   [label="plic_socket"];
+    BusCtrl -> UART   [label="uart_socket"];
+
+    // Interrupt lines (irq_line_socket of the CPU)
+    edge [dir=forward, style=dashed, color="#b33b3b", fontcolor="#b33b3b", constraint=false];
+    Timer -> Registers [label="MTIP"];
+    CLINT -> Registers [label="MTIP, MSIP"];
+    PLIC  -> Registers [label="MEIP, SEIP"];
+    UART  -> PLIC      [label="IRQ 10"];
+}

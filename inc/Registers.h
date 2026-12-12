@@ -371,11 +371,6 @@ namespace riscv_tlm {
         }
 
         /**
-         * @brief Set CSR value
-         * @param csr   CSR number to access
-         * @param value new value to register
-         */
-        /**
          * @brief Check that the current mode can access a CSR
          * @param csr CSR number
          * @param write true if the instruction writes the CSR
@@ -469,6 +464,11 @@ namespace riscv_tlm {
                    || (csr >= 0xC83 && csr <= 0xC9F);
         }
 
+        /**
+         * @brief Set CSR value
+         * @param csr   CSR number to access
+         * @param value new value to register
+         */
         void setCSR(int csr, T value) {
             /* @FIXME: rv32mi-p-ma_fetch tests doesn't allow MISA to be writable,
              * but Volume II: Privileged Architecture v1.10 says MISA is writable (?)
@@ -639,6 +639,7 @@ namespace riscv_tlm {
 
         /**
          * @brief Value that CSRRS/CSRRC (and the immediate forms) modify and write back
+         * @param csr CSR number
          * @param read_value what the instruction read (and returned in rd)
          *
          * For mip and sip it is only the software-writable bits: a device's interrupt line

@@ -191,7 +191,7 @@ make
 
 -f filename: program to run, ELF or Intel HEX (the format is detected from the content). The reset PC is the ELF entry point (or the HEX start address record); with an ELF file that has a `tohost` symbol, `-H` is not needed
 
--l file@address (hex): load a raw binary at a physical address, e.g. `-l Image@80200000`; can be repeated (firmware, kernel, device tree, initrd)
+`-l file@address` (address in hex): load a raw binary at a physical address, e.g. `-l Image@80200000`; can be repeated (firmware, kernel, device tree, initrd)
 
 -s address (hex): reset PC (default: the entry point of `-f`, else the start of the RAM)
 
@@ -387,8 +387,13 @@ idle time then runs at the host's pace, not faster: an idle shell hardly uses th
 second. Busy code still runs as fast as the simulator can.
 
 ## Documentation
-The code is documented using doxygen. In the doc folder there is a Doxygen.cfg
-file ready to be used.
+* [doc/SPEC_COMPLIANCE.md](doc/SPEC_COMPLIANCE.md): what is implemented, per profile, and the known deviations from the
+  RISC-V specifications.
+* [doc/passed_tests.md](doc/passed_tests.md): current test results and how to run the tests.
+* [doc/Hierarchy.png](doc/Hierarchy.png): the modules; it is generated from `doc/Hierarchy.dot` with Graphviz.
+
+The code is documented with Doxygen (`doc/Doxyfile`). With Doxygen installed, CMake adds a `doc` target:
+`cmake --build build --target doc` writes the HTML pages to `doc/html`.
 
 ## Contribute
 There are several ways to contribute to this project:
@@ -416,7 +421,7 @@ I've published a paper describing the RISC-V simulator in [CARRV 2020](https://c
 
 ##  License
 
-Copyright (C) 2018, 2019, 2020, 2021, 2022 Màrius Montón ([@mariusmonton](https://twitter.com/mariusmonton/))
+Copyright (C) 2018, 2019, 2020, 2021, 2022 Màrius Montón ([\@mariusmonton](https://twitter.com/mariusmonton/))
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
