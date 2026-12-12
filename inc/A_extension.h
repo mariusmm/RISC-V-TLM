@@ -150,9 +150,9 @@ namespace riscv_tlm {
             reservation_valid = true;
             reservation_address = mem_addr;
 
-            this->logger->debug("{} ns. PC: 0x{:x}. A.LR.{}: x{:d}(0x{:x}) -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                size == 8 ? 'D' : 'W', rs1, mem_addr, rd, data);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. A.LR.{}: x{:d}(0x{:x}) -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          size == 8 ? 'D' : 'W', rs1, mem_addr, rd, data);
 
             return true;
         }
@@ -183,10 +183,10 @@ namespace riscv_tlm {
             }
             this->regs->setValue(rd, success ? 0 : 1);  /* 0 on success */
 
-            this->logger->debug("{} ns. PC: 0x{:x}. A.SC.{}: (0x{:x}) <- x{:d}(0x{:x}) {}",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                size == 8 ? 'D' : 'W', mem_addr, rs2, data,
-                                success ? "ok" : "failed");
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. A.SC.{}: (0x{:x}) <- x{:d}(0x{:x}) {}",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          size == 8 ? 'D' : 'W', mem_addr, rs2, data,
+                                          success ? "ok" : "failed");
 
             return true;
         }
@@ -369,9 +369,9 @@ namespace riscv_tlm {
             store(mem_addr, new_value, size);
             this->regs->setValue(rd, sign_extend(old_value, size));
 
-            this->logger->debug("{} ns. PC: 0x{:x}. A.{}.{}: (0x{:x}) 0x{:x} -> 0x{:x}, x{:d} <- 0x{:x}",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(), name,
-                                size == 8 ? 'D' : 'W', mem_addr, old_value, new_value, rd, old_value);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. A.{}.{}: (0x{:x}) 0x{:x} -> 0x{:x}, x{:d} <- 0x{:x}",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(), name,
+                                          size == 8 ? 'D' : 'W', mem_addr, old_value, new_value, rd, old_value);
 
             return true;
         }

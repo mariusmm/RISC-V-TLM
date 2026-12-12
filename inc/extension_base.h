@@ -18,7 +18,89 @@
 #include "spdlog/spdlog.h"
 #include "spdlog/sinks/basic_file_sink.h"
 
+/**
+ * @brief Debug trace that costs nothing when the logger is not at debug level
+ *
+ * spdlog checks the level inside debug(), but only after the arguments are evaluated
+ * (sc_time_stamp(), register reads) and the call is made: on every instruction.
+ */
+#define RISCV_TLM_DEBUG(logger, ...)                                   \
+    do {                                                               \
+        if ((logger)->should_log(spdlog::level::debug)) [[unlikely]] { \
+            (logger)->debug(__VA_ARGS__);                              \
+        }                                                              \
+    } while (0)
+
 namespace riscv_tlm {
+
+    /**
+     * @brief The instruction word, with the part of the sc_uint<32> interface the decoders use
+     * (range(), operator[], to_uint()), in plain integer operations
+     *
+     * sc_uint<32>::range() builds a temporary sub-reference object for every field access,
+     * several times per instruction.
+     */
+    class InstrBits {
+    public:
+        explicit InstrBits(std::uint32_t word = 0) : value(word) {}
+
+        InstrBits &operator=(std::uint32_t word) {
+            value = word;
+            return *this;
+        }
+
+        [[nodiscard]] std::uint32_t to_uint() const { return value; }
+
+        /** Bits hi..lo (hi >= lo), right-aligned; the same type as sc_uint's (64 bits) */
+        [[nodiscard]] std::uint64_t range(int hi, int lo) const { return (value >> lo) & mask(hi, lo); }
+
+        [[nodiscard]] bool operator[](int bit) const { return ((value >> bit) & 1U) != 0; }
+
+        /** Writable bits hi..lo */
+        class RangeRef {
+        public:
+            RangeRef(std::uint32_t &word, int hi, int lo) : word(word), hi(hi), lo(lo) {}
+            operator std::uint64_t() const { return (word >> lo) & mask(hi, lo); }
+            [[nodiscard]] std::uint32_t to_uint() const { return static_cast<std::uint32_t>(*this); }
+            RangeRef &operator=(std::uint64_t field) {
+                std::uint32_t m = mask(hi, lo);
+                word = (word & ~(m << lo)) | ((static_cast<std::uint32_t>(field) & m) << lo);
+                return *this;
+            }
+        private:
+            std::uint32_t &word;
+            int hi;
+            int lo;
+        };
+
+        /** Writable bit */
+        class BitRef {
+        public:
+            BitRef(std::uint32_t &word, int bit) : word(word), bit(bit) {}
+            operator bool() const { return ((word >> bit) & 1U) != 0; }
+            BitRef &operator=(bool set) {
+                word = (word & ~(1U << bit)) | (static_cast<std::uint32_t>(set) << bit);
+                return *this;
+            }
+        private:
+            std::uint32_t &word;
+            int bit;
+        };
+
+        RangeRef range(int hi, int lo) { return {value, hi, lo}; }
+
+        BitRef operator[](int bit) { return {value, bit}; }
+
+    private:
+        static std::uint32_t mask(int hi, int lo) {
+            int width = hi - lo + 1;
+            return width >= 32 ? 0xFFFFFFFFU : ((1U << width) - 1U);
+        }
+
+        std::uint32_t value;
+    };
+
+    inline std::ostream &operator<<(std::ostream &os, const InstrBits &bits) { return os << bits.to_uint(); }
 
     typedef enum {
         INSTRUCTION_MISALIGN = 0,
@@ -56,7 +138,7 @@ namespace riscv_tlm {
         virtual ~extension_base() = default;
 
         void setInstr(std::uint32_t p_instr) {
-            m_instr = sc_dt::sc_uint<32>(p_instr);
+            m_instr = p_instr;
         }
 
         void RaiseException(Exception_cause cause, std::uint64_t mtval_or_inst = 0) {
@@ -88,8 +170,8 @@ namespace riscv_tlm {
 
             regs->enterTrap(static_cast<T>(cause), false, tval);
 
-            logger->debug("{} ns. PC: 0x{:x}. Exception {}! new PC 0x{:x} ", sc_core::sc_time_stamp().value(),
-                          current_pc, static_cast<int>(cause), regs->getPC());
+            RISCV_TLM_DEBUG(logger, "{} ns. PC: 0x{:x}. Exception {}! new PC 0x{:x} ", sc_core::sc_time_stamp().value(),
+                                    current_pc, static_cast<int>(cause), regs->getPC());
         }
 
         /**
@@ -104,7 +186,7 @@ namespace riscv_tlm {
                 RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, m_instr.to_uint());
                 return false;
             }
-            logger->debug("{} ns. PC: 0x{:x}. NOP! new PC 0x{:x} ", sc_core::sc_time_stamp().value(), regs->getPC(), regs->getPC() + 4);
+            RISCV_TLM_DEBUG(logger, "{} ns. PC: 0x{:x}. NOP! new PC 0x{:x} ", sc_core::sc_time_stamp().value(), regs->getPC(), regs->getPC() + 4);
             logger->flush();
             sc_core::sc_stop();
             return true;
@@ -154,7 +236,7 @@ namespace riscv_tlm {
         }
 
     protected:
-        sc_dt::sc_uint<32> m_instr;
+        InstrBits m_instr;
         Registers<T> *regs;
         Performance *perf;
         MemoryInterface *mem_intf;

@@ -148,10 +148,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, static_cast<signed_T>(result));
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.MUL: x{:d}({:d}) * x{:d}({:d}) -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, multiplier, multiplicand, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.MUL: x{:d}({:d}) * x{:d}({:d}) -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, multiplier, multiplicand, rd, result);
         }
 
         void Exec_M_MULH() const;
@@ -182,10 +182,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, result);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.DIV: x{:d} / x{:d} -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.DIV: x{:d} / x{:d} -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, result);
         }
 
         void Exec_M_DIVU() const {
@@ -208,10 +208,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, result);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.DIVU: x{:d} / x{:d} -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.DIVU: x{:d} / x{:d} -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, result);
         }
 
         void Exec_M_REM() const {
@@ -236,10 +236,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, result);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.REM: x{:d} % x{:d} -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.REM: x{:d} % x{:d} -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, result);
         }
 
         void Exec_M_REMU() const {
@@ -262,10 +262,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, result);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.REMU: x{:d} % x{:d} -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.REMU: x{:d} % x{:d} -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, result);
         }
 
         void Exec_M_MULW() const {
@@ -283,10 +283,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, result);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.MULW: x{:d}({:d}) * x{:d}({:d}) -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, multiplier, multiplicand, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.MULW: x{:d}({:d}) * x{:d}({:d}) -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, multiplier, multiplicand, rd, result);
         }
 
         void Exec_M_DIVW() const {
@@ -311,10 +311,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, result);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.DIVW: x{:d} / x{:d} -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.DIVW: x{:d} / x{:d} -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, result);
         }
 
         void Exec_M_DIVUW() const {
@@ -338,10 +338,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, result);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.DIVUW: x{:d} / x{:d} -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.DIVUW: x{:d} / x{:d} -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, result);
         }
 
         void Exec_M_REMW() const {
@@ -366,10 +366,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, result);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.REMW: x{:d} % x{:d} -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.REMW: x{:d} % x{:d} -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, result);
         }
 
         void Exec_M_REMUW() const {
@@ -392,10 +392,10 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, result);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. M.REMUW: x{:d}({:d}) % x{:d}({:d}) -> x{:d}({:d})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, dividend, rs2, divisor, rd, result);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.REMUW: x{:d}({:d}) % x{:d}({:d}) -> x{:d}({:d})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, dividend, rs2, divisor, rd, result);
         }
 
         bool exec_instruction(Instruction &inst, op_M_Codes code) {
