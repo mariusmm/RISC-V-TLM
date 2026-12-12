@@ -15,7 +15,6 @@ It supports RV32IMAC and RV64IMAC Instruction set (with Zicsr and Zifencei), in 
 [![license](https://img.shields.io/badge/license-GNU--3.0-green.svg)](https://github.com/mariusmm/RISC-V-TLM/blob/master/LICENSE)
 ![last commit](https://img.shields.io/github/last-commit/Mariusmm/RISC-V-TLM)
 ![commit activity](https://img.shields.io/github/commit-activity/w/Mariusmm/RISC-V-TLM)
-[![Docker](https://img.shields.io/docker/cloud/automated/mariusmm/riscv-tlm.svg?style=flat)](https://hub.docker.com/r/mariusmm/riscv-tlm)
 [![Twitter URL](https://img.shields.io/twitter/url/http/shields.io.svg?style=social)](https://twitter.com/mariusmonton)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.7181526.svg)](https://doi.org/10.5281/zenodo.7181526)
 
@@ -183,7 +182,7 @@ git submodule update --init --recursive
 # Configure, Build and deploy spdlog dependency
 cd spdlog
 # Configure spdlog submodule
-cmake -H. -B_builds -DCMAKE_INSTALL_PREFIX=install -DCMAKE_BUILD_TYPE=Release
+cmake -H. -B_builds -DCMAKE_INSTALL_PREFIX=install -DCMAKE_BUILD_TYPE=Release -DSPDLOG_BUILD_EXAMPLE=OFF
 # Build spdlog
 cmake --build _builds --config Release
 # Install spdlog
@@ -274,7 +273,10 @@ make
 export PATH=$PATH:/opt/riscv/bin
 ~~~
 
-In test/C/long_test/ example there is a Makefile that compiles a project with any .c files and links them against new-lib nano. 
+The Makefiles of the example programs in `tests/` use the `riscv-none-elf-` toolchain by default; set another one with
+`make RISCV_PREFIX=riscv32-unknown-elf-`.
+
+In tests/C/long_test1/ example there is a Makefile that compiles a project with any .c files and links them against new-lib nano. 
 There is a Helper_functions.c file with defiitions of all missing functions needed by the library (**_read()**, **_close()**, **_fstat_r()**, 
 **_lseek_r()**, **_isatty_r()**, **_write()**). All of them are defined empty except **_write()** that is written to use the Trace perihperal. 
 The definition of the function **_write()** allows developer to use printf() as usual and the stdout will be redirected to the Trace perihperal.

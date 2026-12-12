@@ -55,7 +55,18 @@ find_package(SystemCLanguage CONFIG REQUIRED)
 set (CMAKE_CXX_STANDARD ${SystemC_CXX_STANDARD})
 
 find_package(spdlog CONFIG REQUIRED)
-find_package(Boost REQUIRED)
+# Boost (headers only): its own CMake package when installed, else CMake's FindBoost module
+# (e.g. BOOST_ROOT pointing to extracted sources), without the CMP0167 deprecation warning
+if (POLICY CMP0144)
+    cmake_policy(SET CMP0144 NEW)   # BOOST_ROOT is also searched for Boost's own package
+endif ()
+find_package(Boost CONFIG QUIET)
+if (NOT Boost_FOUND)
+    if (POLICY CMP0167)
+        cmake_policy(SET CMP0167 OLD)
+    endif ()
+    find_package(Boost REQUIRED)
+endif ()
 add_executable(RISCV_TLM ${SRC} )
 target_link_libraries(RISCV_TLM SystemC::systemc)
 target_link_libraries(RISCV_TLM spdlog::spdlog)

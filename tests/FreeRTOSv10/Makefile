@@ -1,8 +1,11 @@
+# Toolchain prefix (bare-metal, with newlib), e.g. make RISCV_PREFIX=riscv32-unknown-elf-
+RISCV_PREFIX ?= riscv-none-elf-
+
 TARGET   = freertosdemo
 
 TARGET_ARCH=riscv32
 
-CC       = riscv32-unknown-elf-gcc
+CC       = $(RISCV_PREFIX)gcc
 
 # compiling flags here
 CFLAGS = -Wall -I. -O0 -static --specs=nosys.specs
@@ -30,8 +33,8 @@ rm       = rm -f
 
 $(BINDIR)/$(TARGET): $(OBJECTS)
 #	$(LINKER) $(OBJECTS) $(LDFLAGS) $(LIBS) $(LIBDIR) -o $@
-	riscv32-unknown-elf-objdump -d $< > dump
-	objcopy -Oihex $< $(TARGET).hex
+	$(RISCV_PREFIX)objdump -d $< > dump
+	$(RISCV_PREFIX)objcopy -Oihex $< $(TARGET).hex
 #	@echo "Linking complete!"
 
 $(OBJECTS): $(OBJDIR)/%.o : $(SRCDIR)/%.c
