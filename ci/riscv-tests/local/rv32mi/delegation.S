@@ -8,7 +8,7 @@
 # With S-mode (-P linux): medeleg/mideleg WARL masks, sstatus/sie/sip as
 # views of mstatus/mie/mip, delegated exceptions and interrupts taken in
 # S-mode, M-level interrupts taken from S-mode, and URET illegal.
-# Without S-mode (-P embedded): medeleg and mideleg read zero.
+# Without S-mode (-P embedded): medeleg and mideleg do not exist.
 #
 
 #include "riscv_test.h"
@@ -28,25 +28,21 @@ RVTEST_CODE_BEGIN
   li s3, 0
   la t0, priv_handler
   csrw mtvec, t0
-  la t0, s_handler
-  csrw stvec, t0
 
-  # ---- medeleg / mideleg WARL ----
   li TESTNUM, 2
-  li t0, -1
-  csrw medeleg, t0
-  csrw mideleg, t0
-  csrr a0, medeleg
-  csrr a1, mideleg
   csrr t0, misa
   li t1, (1 << 18)                # S
   and t0, t0, t1
   bnez t0, has_s
 
-  # Without S-mode both read zero
+  # Without S-mode medeleg and mideleg do not exist
   li TESTNUM, 3
-  bnez a0, fail
-  bnez a1, fail
+  li s1, 0
+  la s3, 1f
+  csrw medeleg, zero
+1:
+  li t0, CAUSE_ILLEGAL_INSTRUCTION
+  bne s1, t0, fail
   # URET is illegal
   li TESTNUM, 4
   li s1, 0
@@ -58,6 +54,15 @@ RVTEST_CODE_BEGIN
   j pass
 
 has_s:
+  la t0, s_handler
+  csrw stvec, t0
+
+  # ---- medeleg / mideleg WARL ----
+  li t0, -1
+  csrw medeleg, t0
+  csrw mideleg, t0
+  csrr a0, medeleg
+  csrr a1, mideleg
   li TESTNUM, 5
   li t0, 0xB3FF                   # all standard causes but ECALL from M (11)
   bne a0, t0, fail

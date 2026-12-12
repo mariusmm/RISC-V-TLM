@@ -71,12 +71,14 @@ namespace riscv_tlm {
 
 #define CSR_CYCLEH (0xC80)
 #define CSR_TIMEH (0xC81)
-#define CSR_INSTRETH (0xC02)
+#define CSR_INSTRETH (0xC82)
 
 #define CSR_STVEC (0x105)
 #define CSR_SIE (0x104)
 #define CSR_SCOUNTEREN (0x106)
 #define CSR_SATP (0x180)
+#define CSR_PMPCFG0 (0x3A0)
+#define CSR_PMPADDR0 (0x3B0)
 
 /* Supervisor interrupt bits, and the bits sstatus shows of mstatus */
 #define MIP_S_BITS (MIP_SSIP | MIP_STIP | MIP_SEIP)
@@ -376,11 +378,108 @@ namespace riscv_tlm {
          * @param csr   CSR number to access
          * @param value new value to register
          */
+        /**
+         * @brief Check that the current mode can access a CSR
+         * @param csr CSR number
+         * @param write true if the instruction writes the CSR
+         * @return false if the access must raise an illegal-instruction exception:
+         *         CSR not implemented, privilege above the current mode, write to a
+         *         read-only CSR, counter not enabled in mcounteren/scounteren, or
+         *         satp in S-mode with mstatus.TVM = 1
+         */
+        bool csrAccessible(int csr, bool write) const {
+            if (((csr >> 8) & 0x3) > static_cast<int>(mode)) {
+                return false;
+            }
+            if (write && ((csr >> 10) & 0x3) == 0x3) {
+                return false;
+            }
+            constexpr bool rv32 = sizeof(T) == 4;
+            switch (csr) {
+                /* Machine mode */
+                case CSR_MSTATUS:
+                case CSR_MISA:
+                case CSR_MIE:
+                case CSR_MTVEC:
+                case CSR_MSCRATCH:
+                case CSR_MEPC:
+                case CSR_MCAUSE:
+                case CSR_MTVAL:
+                case CSR_MIP:
+                case CSR_MCYCLE:
+                case CSR_MINSTRET:
+                case CSR_MVENDORID:
+                case CSR_MARCHID:
+                case CSR_MIMPID:
+                case CSR_MHARTID:
+                    return true;
+                case CSR_MSTATUSH:
+                case CSR_MCYCLEH:
+                case CSR_MINSTRETH:
+                    return rv32;
+                case CSR_MCOUNTEREN:
+                    return hasUser();
+                case CSR_MEDELEG:
+                case CSR_MIDELEG:
+                    return hasSupervisor();
+                /* Supervisor mode */
+                case CSR_SATP:
+                    if (mode == PrivilegeMode::Supervisor && (CSR.at(CSR_MSTATUS) & MSTATUS_TVM)) {
+                        return false;
+                    }
+                    return hasSupervisor();
+                case CSR_SSTATUS:
+                case CSR_SIE:
+                case CSR_STVEC:
+                case CSR_SCOUNTEREN:
+                case CSR_SSCRATCH:
+                case CSR_SEPC:
+                case CSR_SCAUSE:
+                case CSR_STVAL:
+                case CSR_SIP:
+                    return hasSupervisor();
+                default:
+                    break;
+            }
+            /* PMP: pmpcfg0..15 (only even numbers on RV64) and pmpaddr0..63. Registers only:
+             * the checks are not modelled */
+            if (csr >= CSR_PMPCFG0 && csr <= CSR_PMPCFG0 + 15) {
+                return rv32 || (csr & 1) == 0;
+            }
+            if (csr >= CSR_PMPADDR0 && csr <= CSR_PMPADDR0 + 63) {
+                return true;
+            }
+            /* Hardware performance monitor: mhpmcounter3..31 and mhpmevent3..31 (read as zero) */
+            if ((csr >= 0xB03 && csr <= 0xB1F) || (csr >= 0x323 && csr <= 0x33F)) {
+                return true;
+            }
+            if (csr >= 0xB83 && csr <= 0xB9F) {
+                return rv32;
+            }
+            /* Unprivileged counters: cycle, time, instret, hpmcounter3..31 (and the high halves on RV32) */
+            if ((csr >= 0xC00 && csr <= 0xC1F) || (rv32 && csr >= 0xC80 && csr <= 0xC9F)) {
+                return counterEnabled(csr & 0x1F);
+            }
+            return false;
+        }
+
+        /**
+         * @brief true for the hardware performance monitor CSRs, which read zero and ignore writes
+         */
+        static bool isHpmCsr(int csr) {
+            return (csr >= 0xB03 && csr <= 0xB1F) || (csr >= 0xB83 && csr <= 0xB9F)
+                   || (csr >= 0x323 && csr <= 0x33F) || (csr >= 0xC03 && csr <= 0xC1F)
+                   || (csr >= 0xC83 && csr <= 0xC9F);
+        }
+
         void setCSR(int csr, T value) {
             /* @FIXME: rv32mi-p-ma_fetch tests doesn't allow MISA to be writable,
              * but Volume II: Privileged Architecture v1.10 says MISA is writable (?)
              */
             const T s_int = hasSupervisor() ? static_cast<T>(MIP_S_BITS) : 0;
+            if (isHpmCsr(csr)) {
+                return;
+            }
             switch (csr) {
                 case CSR_MISA:
                     break;
@@ -434,6 +533,12 @@ namespace riscv_tlm {
                     }
                     break;
                 [[likely]] default:
+                    if constexpr (sizeof(T) == 8) {
+                        /* pmpaddr holds bits 55:2 of the address on RV64 */
+                        if (csr >= CSR_PMPADDR0 && csr <= CSR_PMPADDR0 + 63) {
+                            value &= (static_cast<T>(1) << 54) - 1;
+                        }
+                    }
                     CSR[csr] = value;
                     break;
             }
@@ -586,6 +691,26 @@ namespace riscv_tlm {
         /**
          * @brief Apply the WARL rules of mstatus for the implemented modes
          */
+        /**
+         * @brief Counter access below M-mode: mcounteren bit for S and U, and also scounteren for U
+         */
+        bool counterEnabled(int counter) const {
+            if (mode == PrivilegeMode::Machine) {
+                return true;
+            }
+            auto enabled = [this, counter](int csr) {
+                auto it = CSR.find(csr);
+                return it != CSR.end() && ((it->second >> counter) & 1);
+            };
+            if (!enabled(CSR_MCOUNTEREN)) {
+                return false;
+            }
+            if (mode == PrivilegeMode::User && hasSupervisor() && !enabled(CSR_SCOUNTEREN)) {
+                return false;
+            }
+            return true;
+        }
+
         T legalizeMstatus(T value) const {
             /* MPP: only implemented modes; anything else reads as M */
             auto mpp = static_cast<PrivilegeMode>((value >> MSTATUS_MPP_SHIFT) & 0x3);
