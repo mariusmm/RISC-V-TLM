@@ -11,5 +11,5 @@ rv64ua-p-amomaxu_d          no 64-bit AMOs (#32)
 rv64ua-p-amomin_d           no 64-bit AMOs (#32)
 rv64ua-p-amoswap_d          no 64-bit AMOs (#32)
 rv64ua-p-amoxor_d           no 64-bit AMOs (#32)
-rv64mi-p-mcsr               misa.MXL / CSR values on RV64 (#31)
+rv64mi-p-breakpoint         no trigger module (tselect/tdata1)
 rv64mi-p-sbreak             EBREAK stops the simulation instead of only trapping

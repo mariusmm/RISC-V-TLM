@@ -1429,20 +1429,17 @@ namespace riscv_tlm {
             rs1 = this->get_rs1();
             csr = get_csr();
 
-            if (rd == 0) {
-                this->logger->debug("{} ns. PC: 0x{:x}. CSRRS with rd == 0, read-only (no CSR write).",
-                                    sc_core::sc_time_stamp().value(), this->regs->getPC());
-                return true;  /* PC advances; no CSR write per spec */
-            }
-
             /* These operations must be atomical */
             aux = this->regs->getCSR(csr);
             bitmask = this->regs->getValue(rs1);
 
-            this->regs->setValue(rd, aux);
+            this->regs->setValue(rd, aux);   /* no effect when rd == x0 */
 
+            /* With rs1 == x0 the CSR is only read, never written (spec) */
             aux2 = aux | bitmask;
-            this->regs->setCSR(csr, aux2);
+            if (rs1 != 0) {
+                this->regs->setCSR(csr, aux2);
+            }
 
             this->logger->debug("{} ns. PC: 0x{:x}. CSRRS: CSR #{:d}(0x{:x}) -> x{:d}(0x{:x}) & CSR #{:d} <- 0x{:x}",
                                 sc_core::sc_time_stamp().value(), this->regs->getPC(),
@@ -1460,20 +1457,17 @@ namespace riscv_tlm {
             rs1 = this->get_rs1();
             csr = get_csr();
 
-            if (rd == 0) {
-                this->logger->debug("{} ns. PC: 0x{:x}. CSRRC with rd1 == 0, doing nothing.",
-                                    sc_core::sc_time_stamp().value(), this->regs->getPC());
-                return true;
-            }
-
             /* These operations must be atomical */
             aux = this->regs->getCSR(csr);
             bitmask = this->regs->getValue(rs1);
 
-            this->regs->setValue(rd, aux);
+            this->regs->setValue(rd, aux);   /* no effect when rd == x0 */
 
+            /* With rs1 == x0 the CSR is only read, never written (spec) */
             aux2 = aux & ~bitmask;
-            this->regs->setCSR(csr, aux2);
+            if (rs1 != 0) {
+                this->regs->setCSR(csr, aux2);
+            }
 
             this->logger->debug("{} ns. PC: 0x{:x}. CSRRC: CSR #{:d}(0x{:x}) -> x{:d}(0x{:x}) & CSR #{:d} <- 0x{:x}",
                                 sc_core::sc_time_stamp().value(), this->regs->getPC(),
@@ -1515,17 +1509,16 @@ namespace riscv_tlm {
             rs1 = this->get_rs1();
             csr = get_csr();
 
-            if (rs1 == 0) {
-                return true;
-            }
-
             /* These operations must be atomical */
             aux = this->regs->getCSR(csr);
-            this->regs->setValue(rd, aux);
+            this->regs->setValue(rd, aux);   /* no effect when rd == x0 */
 
+            /* With uimm == 0 the CSR is only read, never written (spec) */
             bitmask = rs1;
             aux = aux | bitmask;
-            this->regs->setCSR(csr, aux);
+            if (rs1 != 0) {
+                this->regs->setCSR(csr, aux);
+            }
 
             this->logger->debug("{} ns. PC: 0x{:x}. CSRRSI: CSR #{:d} -> x{:d}. x{:d} & CSR #{:d}(0x{:x})",
                                 sc_core::sc_time_stamp().value(), this->regs->getPC(),
@@ -1543,17 +1536,16 @@ namespace riscv_tlm {
             rs1 = this->get_rs1();
             csr = get_csr();
 
-            if (rs1 == 0) {
-                return true;
-            }
-
             /* These operations must be atomical */
             aux = this->regs->getCSR(csr);
-            this->regs->setValue(rd, aux);
+            this->regs->setValue(rd, aux);   /* no effect when rd == x0 */
 
+            /* With uimm == 0 the CSR is only read, never written (spec) */
             bitmask = rs1;
             aux = aux & ~bitmask;
-            this->regs->setCSR(csr, aux);
+            if (rs1 != 0) {
+                this->regs->setCSR(csr, aux);
+            }
 
             this->logger->debug("{} ns. PC: 0x{:x}. CSRRCI: CSR #{:d} -> x{:d}. x{:d} & CSR #{:d}(0x{:x})",
                                 sc_core::sc_time_stamp().value(), this->regs->getPC(),
