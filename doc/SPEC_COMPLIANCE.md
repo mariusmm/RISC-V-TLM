@@ -130,4 +130,5 @@ current results.
 | Loader and UART tests | ELF and raw loading, boot registers, the generated device tree (checked with `dtc`), UART echo with and without interrupts |
 | Example programs (`ci/run-smoke-tests.sh`) | the programs in `tests/`, including FreeRTOS and Dhrystone |
 | Linux (`ci/linux/`) | OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off. Commands are typed at the `/init` shell, and `sleep 2` takes 2 s of simulated time. |
+| Linux user space (nightly) | A Buildroot user space (busybox, glibc) boots to `login:`. `root` logs in, runs commands, and `poweroff` ends the simulation. |
 | Sanitizers | the suites above on an ASan + UBSan build |
