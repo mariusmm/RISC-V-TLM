@@ -48,13 +48,15 @@ jobs:
           retention-days: 3
 
   riscv-tests:
-    name: riscv-tests (RV${{ matrix.xlen }})
+    # Each suite runs with both simulator profiles: embedded (M-mode only) and linux (M/S/U)
+    name: riscv-tests (RV${{ matrix.xlen }}${{ matrix.profile == 'linux' && ', linux' || '' }})
     needs: build
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         xlen: [ 32, 64 ]
+        profile: [ embedded, linux ]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -73,22 +75,26 @@ jobs:
           path: riscv-tests
           submodules: true
       - name: Run riscv-tests
-        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests ${{ matrix.xlen }}
+        env:
+          PROFILE: ${{ matrix.profile }}
+        # The linux profile also runs the supervisor-mode tests (si)
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests ${{ matrix.xlen }} ${{ matrix.profile == 'linux' && 'ui um ua uc mi si' || '' }}
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: riscv-tests-rv${{ matrix.xlen }}-logs
+          name: riscv-tests-rv${{ matrix.xlen }}-${{ matrix.profile }}-logs
           path: build/riscv-tests/**/*.log
 
   arch-test:
-    name: riscv-arch-test (RV${{ matrix.xlen }})
+    name: riscv-arch-test (RV${{ matrix.xlen }}${{ matrix.profile == 'linux' && ', linux' || '' }})
     needs: build
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         xlen: [ 32, 64 ]
+        profile: [ embedded, linux ]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -108,12 +114,14 @@ jobs:
       - name: Patch riscv-arch-test for recent binutils
         run: git -C riscv-arch-test apply "$GITHUB_WORKSPACE/ci/arch-test/arch_test_jalr_x0.patch"
       - name: Run riscv-arch-test
+        env:
+          PROFILE: ${{ matrix.profile }}
         run: ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test ${{ matrix.xlen }}
       - name: Upload logs and signature diffs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: arch-test-rv${{ matrix.xlen }}-logs
+          name: arch-test-rv${{ matrix.xlen }}-${{ matrix.profile }}-logs
           path: |
             build/arch-test/**/*.log
             build/arch-test/**/*.diff
@@ -185,6 +193,16 @@ jobs:
       - name: riscv-arch-test RV64
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test 64
+      - name: riscv-tests RV32, linux profile
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        env:
+          PROFILE: linux
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 32 ui um ua uc mi si
+      - name: riscv-tests RV64, linux profile
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        env:
+          PROFILE: linux
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 ui um ua uc mi si
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4

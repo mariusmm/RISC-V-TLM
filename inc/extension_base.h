@@ -29,15 +29,14 @@ namespace riscv_tlm {
         LOAD_ADDR_MISALIGN = 4,
         LOAD_ACCESS_FAULT = 5,
         STORE_AMO_ADDR_MISALIGN = 6,
+        STORE_AMO_ACCESS_FAULT = 7,
+        CALL_FROM_U_MODE = 8,
+        CALL_FROM_S_MODE = 9,
         CALL_FROM_M_MODE = 11,
+        INSTRUCTION_PAGE_FAULT = 12,
+        LOAD_PAGE_FAULT = 13,
+        STORE_AMO_PAGE_FAULT = 15,
     } Exception_cause;
-
-    typedef enum {
-        User = 0,
-        Supervisor = 1,
-        Reserved = 2,
-        Machine = 3,
-    } PrivilegeMode;
 
     template<typename T>
     class extension_base {
@@ -61,43 +60,33 @@ namespace riscv_tlm {
         }
 
         void RaiseException(Exception_cause cause, std::uint64_t mtval_or_inst = 0) {
-            T new_pc, current_pc, mstatus;
+            T current_pc = regs->getPC();
+            T tval = 0;
 
-            current_pc = regs->getPC();
-            mstatus = regs->getCSR(CSR_MSTATUS);
-
-            new_pc = regs->getCSR(CSR_MTVEC);
-
-            regs->setCSR(CSR_MEPC, current_pc);
-
-            if (cause == Exception_cause::ILLEGAL_INSTRUCTION) {
-                regs->setCSR(CSR_MTVAL, static_cast<T>(mtval_or_inst));  /* instruction word */
-            } else if (cause == Exception_cause::LOAD_ADDR_MISALIGN ||
-                       cause == Exception_cause::STORE_AMO_ADDR_MISALIGN) {
-                regs->setCSR(CSR_MTVAL, static_cast<T>(mtval_or_inst));  /* faulting address */
-            } else if (cause == Exception_cause::BREAK) {
-                sc_core::sc_stop();
-            } else {
-                regs->setCSR(CSR_MTVAL, 0);
+            switch (cause) {
+                case Exception_cause::ILLEGAL_INSTRUCTION:     /* instruction word */
+                case Exception_cause::LOAD_ADDR_MISALIGN:      /* faulting address */
+                case Exception_cause::STORE_AMO_ADDR_MISALIGN:
+                case Exception_cause::LOAD_ACCESS_FAULT:
+                case Exception_cause::STORE_AMO_ACCESS_FAULT:
+                case Exception_cause::INSTRUCTION_ACCESS:
+                case Exception_cause::INSTRUCTION_MISALIGN:
+                case Exception_cause::INSTRUCTION_PAGE_FAULT:
+                case Exception_cause::LOAD_PAGE_FAULT:
+                case Exception_cause::STORE_AMO_PAGE_FAULT:
+                    tval = static_cast<T>(mtval_or_inst);
+                    break;
+                case Exception_cause::BREAK:
+                    sc_core::sc_stop();
+                    break;
+                default:
+                    break;
             }
 
-            regs->setCSR(CSR_MCAUSE, static_cast<T>(cause));
+            regs->enterTrap(static_cast<T>(cause), false, tval);
 
-            /* Privileged spec: on trap set MPIE=MIE, MIE=0, MPP=current privilege (M-mode = 3) */
-            if (mstatus & MSTATUS_MIE) {
-                mstatus |= static_cast<T>(MSTATUS_MPIE);
-            } else {
-                mstatus &= static_cast<T>(~MSTATUS_MPIE);
-            }
-            mstatus &= static_cast<T>(~MSTATUS_MIE);
-            mstatus &= static_cast<T>(~(0x3 << 11));  /* clear MPP */
-            mstatus |= static_cast<T>(0x3 << 11);     /* MPP = M-mode */
-            regs->setCSR(CSR_MSTATUS, mstatus);
-            regs->setPC(new_pc);
-
-            logger->debug("{} ns. PC: 0x{:x}. Exception! new PC 0x{:x} ", sc_core::sc_time_stamp().value(),
-                          current_pc, new_pc);
-
+            logger->debug("{} ns. PC: 0x{:x}. Exception {}! new PC 0x{:x} ", sc_core::sc_time_stamp().value(),
+                          current_pc, static_cast<int>(cause), regs->getPC());
         }
 
         bool NOP() {
@@ -156,8 +145,6 @@ namespace riscv_tlm {
         Performance *perf;
         MemoryInterface *mem_intf;
         std::shared_ptr<spdlog::logger> logger;
-
-        PrivilegeMode privilege_mode = PrivilegeMode::Supervisor;
     };
 }
 

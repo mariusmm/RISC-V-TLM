@@ -121,6 +121,34 @@ namespace riscv_tlm {
 #define MIE_SEIE (1 << 9)
 #define MIE_MEIE (1 << 11)
 
+#define MISA_S_EXTENSION (1 << 18)
+#define MISA_U_EXTENSION (1 << 20)
+
+/* mstatus.MPP field (bits 12:11) */
+#define MSTATUS_MPP_SHIFT 11
+#define MSTATUS_MPP_MASK (0x3 << MSTATUS_MPP_SHIFT)
+
+/**
+ * @brief Privilege modes
+ */
+    typedef enum {
+        User = 0,
+        Supervisor = 1,
+        Reserved = 2,
+        Machine = 3,
+    } PrivilegeMode;
+
+/**
+ * @brief Simulated platform profile
+ *
+ * Embedded: M-mode only, as for bare-metal programs and RTOSes (FreeRTOS).
+ * Linux: M, S and U modes, and (in later steps) MMU and Linux platform devices.
+ */
+    enum class Profile {
+        Embedded,
+        Linux
+    };
+
 /* 1 ns tick in CYCLE & TIME counters */
 #define TICKS_PER_SECOND (1000000)
 
@@ -202,10 +230,17 @@ namespace riscv_tlm {
         /**
          * Default constructor
          */
-        Registers() {
+        explicit Registers(Profile p = Profile::Embedded) : profile(p) {
             perf = Performance::getInstance();
 
             initCSR();
+            if (hasSupervisor()) {
+                CSR[CSR_MISA] |= MISA_S_EXTENSION;
+            }
+            if (hasUser()) {
+                CSR[CSR_MISA] |= MISA_U_EXTENSION;
+            }
+            setCSR(CSR_MSTATUS, CSR[CSR_MSTATUS]);   /* apply the WARL fields */
             register_bank[sp] = Memory::SIZE - 16; // default stack at the end of the memory, 16-byte aligned
             register_PC = 0x80000000;       // default _start address
         };
@@ -315,9 +350,7 @@ namespace riscv_tlm {
              * but Volume II: Privileged Architecture v1.10 says MISA is writable (?)
              */
             if (csr == CSR_MSTATUS) {
-                /* MPP is WARL: with only M-mode implemented it always reads M (3).
-                 * Remove when S and U modes exist (#33). */
-                value |= static_cast<T>(0x3 << 11);
+                value = legalizeMstatus(value);
             }
             if (csr != CSR_MISA) {
                 CSR[csr] = value;
@@ -329,7 +362,89 @@ namespace riscv_tlm {
          */
         void dump() const;
 
+        /* Privilege modes */
+        Profile getProfile() const { return profile; }
+        bool hasSupervisor() const { return profile == Profile::Linux; }
+        bool hasUser() const { return profile == Profile::Linux; }
+        PrivilegeMode getMode() const { return mode; }
+        void setMode(PrivilegeMode new_mode) { mode = new_mode; }
+
+        /**
+         * @brief Least-privileged implemented mode (the value xRET leaves in MPP)
+         */
+        PrivilegeMode lowestMode() const {
+            return hasUser() ? PrivilegeMode::User : PrivilegeMode::Machine;
+        }
+
+        /**
+         * @brief Take a trap in M-mode: update mstatus, mepc, mcause, mtval, mode and PC
+         * @param cause_code exception or interrupt code (without the interrupt bit)
+         * @param interrupt true for an interrupt, false for an exception
+         * @param tval value for mtval
+         */
+        void enterTrap(T cause_code, bool interrupt, T tval) {
+            constexpr T interrupt_bit = static_cast<T>(1) << (sizeof(T) * 8 - 1);
+            T mstatus = CSR[CSR_MSTATUS];
+
+            /* MPIE <- MIE, MIE <- 0, MPP <- current mode */
+            if (mstatus & MSTATUS_MIE) {
+                mstatus |= MSTATUS_MPIE;
+            } else {
+                mstatus &= ~static_cast<T>(MSTATUS_MPIE);
+            }
+            mstatus &= ~static_cast<T>(MSTATUS_MIE);
+            mstatus &= ~static_cast<T>(MSTATUS_MPP_MASK);
+            mstatus |= static_cast<T>(mode) << MSTATUS_MPP_SHIFT;
+            CSR[CSR_MSTATUS] = mstatus;
+
+            CSR[CSR_MEPC] = register_PC;
+            CSR[CSR_MCAUSE] = cause_code | (interrupt ? interrupt_bit : 0);
+            CSR[CSR_MTVAL] = tval;
+            mode = PrivilegeMode::Machine;
+
+            /* mtvec MODE 1 (vectored): interrupts go to BASE + 4 * cause */
+            T mtvec = CSR[CSR_MTVEC];
+            T base = mtvec & ~static_cast<T>(0x3);
+            if (interrupt && (mtvec & 0x3) == 1) {
+                register_PC = base + 4 * cause_code;
+            } else {
+                register_PC = base;
+            }
+        }
+
     private:
+        Profile profile;
+        PrivilegeMode mode = PrivilegeMode::Machine;
+
+        /**
+         * @brief Apply the WARL rules of mstatus for the implemented modes
+         */
+        T legalizeMstatus(T value) const {
+            /* MPP: only implemented modes; anything else reads as M */
+            auto mpp = static_cast<PrivilegeMode>((value >> MSTATUS_MPP_SHIFT) & 0x3);
+            bool mpp_ok = (mpp == PrivilegeMode::Machine)
+                          || (mpp == PrivilegeMode::Supervisor && hasSupervisor())
+                          || (mpp == PrivilegeMode::User && hasUser());
+            if (!mpp_ok) {
+                value |= static_cast<T>(MSTATUS_MPP_MASK);
+            }
+            if (!hasSupervisor()) {
+                /* No S-mode: SIE, SPIE and SPP are read-only zero */
+                value &= ~static_cast<T>(MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP);
+            }
+            if constexpr (sizeof(T) == 8) {
+                /* RV64: UXL (33:32) and SXL (35:34) are 2 (64-bit) when the mode exists */
+                value &= ~(static_cast<T>(0xF) << 32);
+                if (hasUser()) {
+                    value |= static_cast<T>(2) << 32;
+                }
+                if (hasSupervisor()) {
+                    value |= static_cast<T>(2) << 34;
+                }
+            }
+            return value;
+        }
+
         /**
          * bank of registers (32 regs of 32bits each)
          */

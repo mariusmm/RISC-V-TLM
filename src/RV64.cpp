@@ -9,10 +9,10 @@
 
 namespace riscv_tlm {
 
-    CPURV64::CPURV64(sc_core::sc_module_name const &name, BaseType PC, bool debug) :
+    CPURV64::CPURV64(sc_core::sc_module_name const &name, BaseType PC, bool debug, Profile profile) :
             CPU(name, debug), INSTR(0) {
 
-        register_bank = new Registers<BaseType>();
+        register_bank = new Registers<BaseType>(profile);
         mem_intf = new MemoryInterface();
         register_bank->setPC(PC);
         /* Stack at the top of RAM, 16-byte aligned as the ABI requires */
@@ -67,8 +67,9 @@ namespace riscv_tlm {
         bool ret_value = false;
 
         if (interrupt) {
+            /* M-level interrupts are enabled below M-mode, or in M-mode when mstatus.MIE = 1 */
             csr_temp = register_bank->getCSR(CSR_MSTATUS);
-            if ((csr_temp & MSTATUS_MIE) == 0) {
+            if (register_bank->getMode() == PrivilegeMode::Machine && (csr_temp & MSTATUS_MIE) == 0) {
                 logger->debug("{} ns. PC: 0x{:x}. Interrupt delayed", sc_core::sc_time_stamp().value(),
                               register_bank->getPC());
 
@@ -104,51 +105,10 @@ namespace riscv_tlm {
                 logger->debug("{} ns. PC: 0x{:x}. Interrupt!", sc_core::sc_time_stamp().value(),
                               register_bank->getPC());
 
-                /* Save mstatus privilege stack: MPIE <- MIE, MIE <- 0, MPP <- M */
-                BaseType mstatus = register_bank->getCSR(CSR_MSTATUS);
-                if (mstatus & MSTATUS_MIE) {
-                    mstatus |= MSTATUS_MPIE;
-                } else {
-                    mstatus &= ~MSTATUS_MPIE;
-                }
-                mstatus &= ~MSTATUS_MIE;
-                /* MPP <- previous privilege mode (M-mode for now)
-                 * TODO: when U/S-mode is implemented, set MPP to the
-                 * privilege mode that was active before the trap */
-                mstatus &= ~(0x3 << 11); /* clear MPP (bits 12:11) */
-                mstatus |= (0x3 << 11);  /* 0x3 = M-mode */
-                register_bank->setCSR(CSR_MSTATUS, mstatus);
-
-                /* updated MEPC register */
-                BaseType old_pc = register_bank->getPC();
-                register_bank->setCSR(CSR_MEPC, old_pc);
-
-                logger->debug("{} ns. PC: 0x{:x}. Old PC Value 0x{:x}", sc_core::sc_time_stamp().value(),
-                              register_bank->getPC(),
-                              old_pc);
-
-                /* update MCAUSE register, use the cause from the interrupt source */
-                register_bank->setCSR(CSR_MCAUSE, int_cause);
-
-                /* mtval is set to 0 for standard interrupts */
-                register_bank->setCSR(CSR_MTVAL, 0);
-
-                /* set new PC address, respecting mtvec MODE */
-                BaseType mtvec = register_bank->getCSR(CSR_MTVEC);
-                BaseType mode = mtvec & 0x3;
-                BaseType base = mtvec & ~0x3;
-                BaseType new_pc;
-                if (mode == 1) {
-                    /* Vectored: interrupts go to BASE + 4 * cause_code */
-                    new_pc = base + 4 * cause_code;
-                } else {
-                    /* Direct: all traps go to BASE */
-                    new_pc = base;
-                }
-                logger->debug("{} ns. PC: 0x{:x}. NEW PC Value 0x{:x}", sc_core::sc_time_stamp().value(),
-                              register_bank->getPC(),
-                              new_pc);
-                register_bank->setPC(new_pc);
+                /* Take the interrupt in M-mode (mcause interrupt bit, mepc, mstatus, mtvec) */
+                register_bank->enterTrap(cause_code, true, 0);
+                logger->debug("{} ns. NEW PC Value 0x{:x}", sc_core::sc_time_stamp().value(),
+                              register_bank->getPC());
 
                 ret_value = true;
                 interrupt = false;

@@ -1,0 +1,15 @@
+# riscv-tests known to fail on RV64 with the linux profile (-P linux). One test per line; text after the name is a comment.
+# Remove a line in the same change that makes the test pass.
+rv64ui-p-ma_data            misaligned load/store: the model traps, the test expects hardware support or emulation
+rv64um-p-div                host SIGFPE crash on INT64_MIN / -1
+rv64um-p-rem                host SIGFPE crash on INT64_MIN % -1
+rv64um-p-divw               DIVW result
+rv64um-p-divuw              DIVUW result
+rv64mi-p-breakpoint         no trigger module (tselect/tdata1)
+rv64mi-p-sbreak             EBREAK stops the simulation instead of only trapping
+rv64mi-p-csr                writing a read-only CSR (cycle) must trap (#35)
+rv64mi-p-illegal            vectored S-mode interrupts and mideleg (#34)
+rv64si-p-csr                sstatus as a view of mstatus (#34)
+rv64si-p-dirty              needs the MMU (#36)
+rv64si-p-icache-alias       needs the MMU (#36)
+rv64si-p-sbreak             EBREAK stops the simulation instead of only trapping

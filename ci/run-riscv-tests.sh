@@ -6,6 +6,7 @@
 # Environment:
 #   RISCV_PREFIX  toolchain prefix (default riscv-none-elf-)
 #   WORK_DIR      build/output directory (default build/riscv-tests)
+#   PROFILE       simulator profile: embedded (default) or linux
 #   MAX_NS        simulated-time limit per test in ns (default 50000000)
 #
 # Tests in ci/riscv-tests/local/rv<XLEN><suite>/ (same format, this repo's own)
@@ -24,9 +25,14 @@ if [ $# -gt 0 ]; then SUITES=("$@"); else SUITES=(ui um ua uc mi); fi
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PREFIX=${RISCV_PREFIX:-riscv-none-elf-}
-WORK=${WORK_DIR:-$ROOT/build/riscv-tests}/rv$XLEN
+WORK=${WORK_DIR:-$ROOT/build/riscv-tests}/${PROFILE:-embedded}/rv$XLEN
 MAX_NS=${MAX_NS:-50000000}
-XFAIL_FILE=$ROOT/ci/riscv-tests/xfail-rv$XLEN.txt
+PROFILE=${PROFILE:-embedded}
+if [ "$PROFILE" = embedded ]; then
+    XFAIL_FILE=$ROOT/ci/riscv-tests/xfail-rv$XLEN.txt
+else
+    XFAIL_FILE=$ROOT/ci/riscv-tests/xfail-$PROFILE-rv$XLEN.txt
+fi
 
 if [ "$XLEN" = 64 ]; then ABI=lp64; else ABI=ilp32; fi
 
@@ -58,7 +64,7 @@ for suite in "${SUITES[@]}"; do
         else
             "${PREFIX}objcopy" -O ihex "$elf" "$elf.hex"
             tohost=$("${PREFIX}nm" "$elf" | awk '$3 == "tohost" {print $1}')
-            timeout 120 "$SIM" -c -R "$XLEN" -H "$tohost" -M "$MAX_NS" -f "$elf.hex" >> "$log" 2>&1 < /dev/null
+            timeout 120 "$SIM" -c -P "$PROFILE" -R "$XLEN" -H "$tohost" -M "$MAX_NS" -f "$elf.hex" >> "$log" 2>&1 < /dev/null
             rc=$?
             if [ $rc -eq 0 ]; then result=PASS; else result=FAIL; echo "exit code $rc" >> "$log"; fi
         fi
@@ -72,7 +78,7 @@ for suite in "${SUITES[@]}"; do
 done
 
 echo "-----------------------------------------"
-echo "rv$XLEN: ${#passed[@]} passed, ${#xfail[@]} expected failures, ${#failed[@]} failed, ${#xpass[@]} unexpectedly passed"
+echo "rv$XLEN ($PROFILE): ${#passed[@]} passed, ${#xfail[@]} expected failures, ${#failed[@]} failed, ${#xpass[@]} unexpectedly passed"
 status=0
 if [ ${#failed[@]} -gt 0 ]; then
     echo "New failures (logs in $WORK):"; printf '  %s\n' "${failed[@]}"; status=1

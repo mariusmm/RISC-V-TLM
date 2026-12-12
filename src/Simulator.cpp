@@ -34,6 +34,7 @@ bool tohost_enabled = false;
 std::uint64_t tohost_address = 0;
 std::uint64_t max_time_ns = 0;
 bool sim_timed_out = false;
+riscv_tlm::Profile profile_opt = riscv_tlm::Profile::Embedded;
 
 /* Exit codes, so that scripts and CI can tell the result of a run */
 constexpr int EXIT_PASS = 0;
@@ -67,9 +68,9 @@ public:
         cpu_type = cpu_type_m;
 
         if (cpu_type == riscv_tlm::RV32) {
-            cpu = new riscv_tlm::CPURV32("cpu", start_PC, debug_session);
+            cpu = new riscv_tlm::CPURV32("cpu", start_PC, debug_session, profile_opt);
         } else {
-            cpu = new riscv_tlm::CPURV64("cpu", start_PC, debug_session);
+            cpu = new riscv_tlm::CPURV64("cpu", start_PC, debug_session, profile_opt);
         }
 
 		Bus = new riscv_tlm::BusCtrl("BusCtrl");
@@ -180,7 +181,7 @@ void process_arguments(int argc, char *argv[]) {
 	debug_session = false;
     cpu_type_opt = riscv_tlm::RV32;
 
-	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:?")) != -1) {
+	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:P:?")) != -1) {
 		switch (c) {
 		case 'D':
 			debug_session = true;
@@ -194,6 +195,16 @@ void process_arguments(int argc, char *argv[]) {
         case 'H':
             tohost_enabled = true;
             tohost_address = std::strtoull(optarg, nullptr, 16);
+            break;
+        case 'P':
+            if (strcmp(optarg, "embedded") == 0) {
+                profile_opt = riscv_tlm::Profile::Embedded;
+            } else if (strcmp(optarg, "linux") == 0) {
+                profile_opt = riscv_tlm::Profile::Linux;
+            } else {
+                std::cerr << "Unknown profile '" << optarg << "' (use embedded or linux)" << std::endl;
+                exit(EXIT_FAILURE);
+            }
             break;
         case 'M':
             max_time_ns = std::strtoull(optarg, nullptr, 10);
@@ -249,6 +260,8 @@ void process_arguments(int argc, char *argv[]) {
 					<< "  -D              start a GDB debug session\n"
 					<< "  -L <level>      log level (0..3) to newlog.txt\n"
 					<< "  -R <32|64>      CPU type (default 32)\n"
+					<< "  -P <profile>    embedded (default): M-mode only, for bare metal and RTOS\n"
+					<< "                  linux: M, S and U modes, for operating systems\n"
 					<< "  -T              dump the signature region at the end\n"
 					<< "  -B <hex>/-E <hex> signature region start/end\n"
 					<< "  -c              console mode: Trace to stdout, no prompt at the end\n"

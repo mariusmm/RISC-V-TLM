@@ -7,6 +7,7 @@
 # Environment:
 #   RISCV_PREFIX  toolchain prefix (default riscv-none-elf-)
 #   WORK_DIR      build/output directory (default build/arch-test)
+#   PROFILE       simulator profile: embedded (default) or linux
 #   MAX_NS        simulated-time limit per test in ns (default 200000000)
 #
 # The suite must be the pinned commit (see .github/workflows/ci.yml) with
@@ -24,10 +25,15 @@ if [ $# -gt 0 ]; then DEVICES=("$@"); else DEVICES=(I M C Zifencei privilege); f
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PREFIX=${RISCV_PREFIX:-riscv-none-elf-}
-WORK=${WORK_DIR:-$ROOT/build/arch-test}/rv$XLEN
+WORK=${WORK_DIR:-$ROOT/build/arch-test}/${PROFILE:-embedded}/rv$XLEN
 MAX_NS=${MAX_NS:-200000000}
 TARGET=$ROOT/doc/riscv-arch-test/RISCV_TLM
-XFAIL_FILE=$ROOT/ci/arch-test/xfail-rv$XLEN.txt
+PROFILE=${PROFILE:-embedded}
+if [ "$PROFILE" = embedded ]; then
+    XFAIL_FILE=$ROOT/ci/arch-test/xfail-rv$XLEN.txt
+else
+    XFAIL_FILE=$ROOT/ci/arch-test/xfail-$PROFILE-rv$XLEN.txt
+fi
 
 if [ "$XLEN" = 64 ]; then ABI=lp64; else ABI=ilp32; fi
 
@@ -64,7 +70,7 @@ for dev in "${DEVICES[@]}"; do
         else
             "${PREFIX}objcopy" -O ihex "$elf" "$elf.hex"
             # The simulator writes <name>.signature.output in the current directory
-            (cd "$OUT" && timeout 300 "$SIM" -c -T -R "$XLEN" -M "$MAX_NS" -f "$elf.hex" >> "$log" 2>&1 < /dev/null)
+            (cd "$OUT" && timeout 300 "$SIM" -c -T -P "$PROFILE" -R "$XLEN" -M "$MAX_NS" -f "$elf.hex" >> "$log" 2>&1 < /dev/null)
             if [ ! -f "$sig" ]; then
                 echo "no signature written" >> "$log"
             elif [ ! -f "$ref" ]; then
@@ -86,7 +92,7 @@ for dev in "${DEVICES[@]}"; do
 done
 
 echo "-----------------------------------------"
-echo "rv$XLEN: ${#passed[@]} passed, ${#xfail[@]} expected failures, ${#failed[@]} failed, ${#xpass[@]} unexpectedly passed"
+echo "rv$XLEN ($PROFILE): ${#passed[@]} passed, ${#xfail[@]} expected failures, ${#failed[@]} failed, ${#xpass[@]} unexpectedly passed"
 status=0
 if [ ${#failed[@]} -gt 0 ]; then
     echo "New failures (logs in $WORK):"; printf '  %s\n' "${failed[@]}"; status=1
