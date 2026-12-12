@@ -53,9 +53,15 @@ namespace riscv_tlm {
             return;
         }
 
-        if (!legacy_map && address - platform::CLINT_BASE < platform::CLINT_SIZE) {
-            clint_socket->b_transport(trans, delay);
-            return;
+        if (!legacy_map) {
+            if (address - platform::UART_BASE < platform::UART_SIZE) {
+                uart_socket->b_transport(trans, delay);
+                return;
+            }
+            if (address - platform::CLINT_BASE < platform::CLINT_SIZE) {
+                clint_socket->b_transport(trans, delay);
+                return;
+            }
         }
 
         switch (address / 4) {

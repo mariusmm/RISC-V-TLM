@@ -147,6 +147,9 @@ jobs:
       - name: Run loader tests (ELF, HEX, raw binaries, boot registers)
         if: success() || failure()
         run: ci/run-loader-tests.sh build/RISCV_TLM
+      - name: Run UART console tests
+        if: success() || failure()
+        run: ci/run-uart-tests.sh build/RISCV_TLM
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -155,6 +158,7 @@ jobs:
           path: |
             build/smoke/*.log
             build/loader/*.log
+            build/uart/*.log
 
   sanitizers:
     name: Sanitizers (ASan + UBSan)
@@ -215,6 +219,9 @@ jobs:
       - name: Loader tests
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-loader-tests.sh build/RISCV_TLM
+      - name: UART console tests
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ci/run-uart-tests.sh build/RISCV_TLM
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -224,6 +231,7 @@ jobs:
             build/riscv-tests/**/*.log
             build/arch-test/**/*.log
             build/loader/*.log
+            build/uart/*.log
 
   docker:
     name: Docker image

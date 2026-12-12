@@ -83,12 +83,15 @@ The main memory depends on the profile (`-P`); `-m` and `-b` change its size and
 | 0x00000000 | Memory | Main memory, `embedded` profile (16 MiB by default) |
 | 0x80000000 | Memory | Main memory, `linux` profile (128 MiB by default) |
 | 0x40000000 | Trace | Output data to xterm |
+| 0x10000000 | UART | `linux` profile only: NS16550A, 8-bit registers; console on stdin/stdout |
 | 0x02000000 | CLINT | `linux` profile only: msip (+0x0), mtimecmp (+0x4000), mtime (+0xBFF8); 10 MHz |
 | 0x40004000 | Timer | `embedded` profile only: LSB Timer |
 | 0x40004004 | Timer | `embedded` profile only: MSB Timer |
 | 0x40004008 | Timer | `embedded` profile only: MSB Timer Comparator |
 | 0x4000400C | Timer | `embedded` profile only: LSB Timer Comparator |
 | 0x90000000 and above | - | `embedded` profile only: any access stops the simulation (legacy end of test) |
+
+With the `linux` profile the UART is the console: what the program writes goes to stdout, and what you type goes to the program (if stdin is a terminal it is switched to character mode, without local echo, until the simulator ends).
 
 With the `linux` profile the `time` CSR reads the CLINT `mtime` counter (10 MHz); with the `embedded` profile it counts nanoseconds.
 
