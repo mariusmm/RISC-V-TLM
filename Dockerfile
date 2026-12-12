@@ -1,7 +1,7 @@
 # RISC-V-TLM image, built from the source tree it is built in (not from a clone of master)
 FROM ubuntu:24.04
 LABEL maintainer="Màrius Montón"
-ENV SYSTEMC_VERSION=3.0.2
+ENV SYSTEMC_VERSION=3.0.3
 ENV SYSTEMC_HOME=/opt/systemc
 
 RUN apt-get update -q && apt-get install -qy --no-install-recommends \

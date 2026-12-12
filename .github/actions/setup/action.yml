@@ -4,7 +4,7 @@ description: Installs the host packages, SystemC (cached) and, optionally, the R
 inputs:
   systemc-version:
     description: SystemC release tag
-    default: "3.0.2"
+    default: "3.0.3"
   toolchain:
     description: Install the xPack riscv-none-elf-gcc toolchain (with newlib)
     default: "false"

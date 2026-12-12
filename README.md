@@ -111,7 +111,7 @@ Task to do:
 * [x] Support to SystemC 3.0.0
 
 ## Compile
-In order to compile the project you need SystemC-2.3.3/4 installed in your system, and Boost Library Headers.
+In order to compile the project you need SystemC installed in your system (the CI and the Docker image use SystemC 3.0.3, the latest release), and Boost Library Headers.
 
 ```sh
 # Following Environment are needed to configure the project
