@@ -77,6 +77,7 @@ namespace riscv_tlm {
 #define CSR_SIE (0x104)
 #define CSR_SCOUNTEREN (0x106)
 #define CSR_SATP (0x180)
+#define SATP_MODE_SV39 (8)
 #define CSR_PMPCFG0 (0x3A0)
 #define CSR_PMPADDR0 (0x3B0)
 
@@ -521,15 +522,16 @@ namespace riscv_tlm {
                     CSR[csr] = value & ~static_cast<T>(1);
                     break;
                 case CSR_SATP:
-                    /* Only Bare mode until the MMU exists: other modes leave satp unchanged */
                     if constexpr (sizeof(T) == 8) {
-                        if ((value >> 60) == 0) {
-                            CSR[csr] = value;
+                        /* Bare or Sv39; a write with another mode leaves satp unchanged.
+                         * ASID is not used: it reads as zero */
+                        T satp_mode = value >> 60;
+                        if (satp_mode == 0 || satp_mode == SATP_MODE_SV39) {
+                            CSR[csr] = value & ~(static_cast<T>(0xFFFF) << 44);
                         }
                     } else {
-                        if ((value >> 31) == 0) {
-                            CSR[csr] = value;
-                        }
+                        /* Bare or Sv32; ASID reads as zero */
+                        CSR[csr] = value & ~(static_cast<T>(0x1FF) << 22);
                     }
                     break;
                 [[likely]] default:
@@ -548,6 +550,14 @@ namespace riscv_tlm {
          * Dump register data to console
          */
         void dump() const;
+
+        /**
+         * @brief Direct read-only pointer to a CSR value, for hot paths (the MMU)
+         *
+         * The value is the stored one: use it only for CSRs without a read view
+         * (not mip, sstatus, sie, sip or the counters).
+         */
+        const T *csrPointer(int csr) { return &CSR[csr]; }
 
         /* Privilege modes */
         Profile getProfile() const { return profile; }

@@ -8,5 +8,4 @@ rv64um-p-divuw              DIVUW result
 rv64mi-p-breakpoint         no trigger module (tselect/tdata1)
 rv64mi-p-sbreak             EBREAK stops the simulation instead of only trapping
 rv64si-p-dirty              needs the MMU (#36)
-rv64si-p-icache-alias       needs the MMU (#36)
 rv64si-p-sbreak             EBREAK stops the simulation instead of only trapping

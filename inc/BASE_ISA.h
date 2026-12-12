@@ -1347,13 +1347,14 @@ namespace riscv_tlm {
         bool Exec_FENCE() const {
             this->logger->debug("{} ns. PC: 0x{:x}. FENCE", sc_core::sc_time_stamp().value(), this->regs->getPC());
 
-            // Check if next instruction is a FENCE, if so, stop simulation
-            uint32_t ant_pc = this->regs->getPC();
-            ant_pc = ant_pc + 4;
-            uint32_t ant_inst = this->mem_intf->readDataMem(ant_pc, 4);
-
-            if (ant_inst == 0x00000073) {
-                sc_core::sc_stop();
+            /* Test programs end with FENCE followed by ECALL: stop the simulation. Only in M-mode
+             * (where fetch addresses are physical): an OS in S-mode uses ECALL for SBI calls */
+            if (this->regs->getMode() == PrivilegeMode::Machine) {
+                std::uint64_t next_pc = static_cast<std::uint64_t>(this->regs->getPC()) + 4;
+                std::uint32_t next_inst = this->mem_intf->readPhysical(next_pc, 4);
+                if (next_inst == 0x00000073) {
+                    sc_core::sc_stop();
+                }
             }
 
             return true;
@@ -1707,6 +1708,8 @@ namespace riscv_tlm {
                 return false;
             }
             this->logger->debug("{} ns. PC: 0x{:x}. SFENCE.VMA", sc_core::sc_time_stamp().value(), this->regs->getPC());
+            /* All translations are forgotten, whatever the address and ASID operands */
+            this->mem_intf->flushTranslations();
             return true;
         }
 

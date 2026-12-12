@@ -30,6 +30,12 @@ namespace riscv_tlm {
         m_inst = new M_extension<BaseType>(0, register_bank, mem_intf);
         a_inst = new A_extension<BaseType>(0, register_bank, mem_intf);
 
+        /* Virtual memory only with S-mode (linux profile) */
+        if (profile == Profile::Linux) {
+            mmu = new MMU<BaseType>(register_bank, mem_intf);
+            mem_intf->setTranslator(mmu);
+        }
+
         trans.set_data_ptr(reinterpret_cast<unsigned char *>(&INSTR));
 
         logger->info("Created CPURV64 CPU");
@@ -61,6 +67,8 @@ namespace riscv_tlm {
         delete a_inst;
             a_inst = nullptr;
         }
+        delete mmu;
+        mmu = nullptr;
         // m_qk is handled by base class destructor
     }
 
@@ -78,73 +86,66 @@ namespace riscv_tlm {
 
     bool CPURV64::CPU_step() {
 
-        /* Get new PC value */
-        if (dmi_ptr_valid) {
-            /* if memory_offset at Memory module is set, this won't work */
-            std::memcpy(&INSTR, dmi_ptr + register_bank->getPC(), 4);
-        } else {
-            sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
-            tlm::tlm_dmi dmi_data;
-            trans.set_address(register_bank->getPC());
-            instr_bus->b_transport(trans, delay);
-
-            if (trans.is_response_error()) {
-                SC_REPORT_ERROR("CPU base", "Read memory");
-            }
-
-            if (trans.is_dmi_allowed()) {
-                dmi_ptr_valid = instr_bus->get_direct_mem_ptr(trans, dmi_data);
-                if (dmi_ptr_valid) {
-                    std::cout << "Get DMI_PTR " << std::endl;
-                    dmi_ptr = dmi_data.get_dmi_ptr();
-                }
-            }
-        }
-
-        perf->codeMemoryRead();
-        inst.setInstr(INSTR);
         bool breakpoint = false;
 
-        base_inst->setInstr(INSTR);
-        auto deco = base_inst->decode();
-
-        if (deco != OP_ERROR) {
-            auto PC_not_affected = base_inst->exec_instruction(inst, &breakpoint, deco);
-            if (PC_not_affected) {
-                register_bank->incPC();
+        try {
+            /* Fetch: translated by the MMU (linux profile). A 32-bit instruction can cross a page */
+            std::uint64_t pc = register_bank->getPC();
+            std::uint64_t pa = mmu ? mmu->translate(pc, AccessType::Fetch) : pc;
+            INSTR = fetchPhysical(pa);
+            if (mmu && (INSTR & 0x3) == 0x3 && (pc & 0xFFF) == 0xFFE) {
+                std::uint64_t pa_high = mmu->translate(pc + 2, AccessType::Fetch);
+                INSTR = (INSTR & 0xFFFF) | (fetchPhysical(pa_high) << 16);
             }
 
-        } else {
-            c_inst->setInstr(INSTR);
-            auto c_deco = c_inst->decode();
-            if (c_deco != OP_C_ERROR ) {
-                auto PC_not_affected = c_inst->exec_instruction(inst, &breakpoint, c_deco);
+            perf->codeMemoryRead();
+            inst.setInstr(INSTR);
+
+            base_inst->setInstr(INSTR);
+            auto deco = base_inst->decode();
+
+            if (deco != OP_ERROR) {
+                auto PC_not_affected = base_inst->exec_instruction(inst, &breakpoint, deco);
                 if (PC_not_affected) {
-                    register_bank->incPCby2();
+                    register_bank->incPC();
                 }
+
             } else {
-                m_inst->setInstr(INSTR);
-                auto m_deco = m_inst->decode();
-                if (m_deco != OP_M_ERROR) {
-                    auto PC_not_affected = m_inst->exec_instruction(inst, m_deco);
+                c_inst->setInstr(INSTR);
+                auto c_deco = c_inst->decode();
+                if (c_deco != OP_C_ERROR ) {
+                    auto PC_not_affected = c_inst->exec_instruction(inst, &breakpoint, c_deco);
                     if (PC_not_affected) {
-                        register_bank->incPC();
+                        register_bank->incPCby2();
                     }
                 } else {
-                    a_inst->setInstr(INSTR);
-                    auto a_deco = a_inst->decode();
-                    if (a_deco != OP_A_ERROR) {
-                        auto PC_not_affected = a_inst->exec_instruction(inst, a_deco);
+                    m_inst->setInstr(INSTR);
+                    auto m_deco = m_inst->decode();
+                    if (m_deco != OP_M_ERROR) {
+                        auto PC_not_affected = m_inst->exec_instruction(inst, m_deco);
                         if (PC_not_affected) {
                             register_bank->incPC();
                         }
                     } else {
-                        std::cout << "Extension not implemented yet" << std::endl;
-                        inst.dump();
-                        base_inst->NOP();
+                        a_inst->setInstr(INSTR);
+                        auto a_deco = a_inst->decode();
+                        if (a_deco != OP_A_ERROR) {
+                            auto PC_not_affected = a_inst->exec_instruction(inst, a_deco);
+                            if (PC_not_affected) {
+                                register_bank->incPC();
+                            }
+                        } else {
+                            std::cout << "Extension not implemented yet" << std::endl;
+                            inst.dump();
+                            base_inst->NOP();
+                        }
                     }
                 }
             }
+        } catch (const MemoryTrap &memory_trap) {
+            /* Page fault: the instruction has no effect */
+            register_bank->enterTrap(static_cast<BaseType>(memory_trap.cause), false,
+                                     static_cast<BaseType>(memory_trap.tval));
         }
 
         if (breakpoint) {

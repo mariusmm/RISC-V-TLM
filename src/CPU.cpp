@@ -5,6 +5,8 @@
  \date August 2018
  */
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <cstring>
+
 #include "CPU.h"
 
 namespace riscv_tlm {
@@ -35,6 +37,41 @@ namespace riscv_tlm {
             SC_THREAD(CPU_thread);
         }
     };
+
+    std::uint32_t CPU::fetchPhysical(std::uint64_t address) {
+        std::uint32_t data = 0;
+
+        if (dmi_ptr_valid && address >= dmi_start && address + 4 <= dmi_end + 1) [[likely]] {
+            std::memcpy(&data, dmi_ptr + (address - dmi_start), 4);
+            return data;
+        }
+
+        sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
+        trans.set_command(tlm::TLM_READ_COMMAND);
+        trans.set_data_ptr(reinterpret_cast<unsigned char *>(&data));
+        trans.set_data_length(4);
+        trans.set_streaming_width(4);
+        trans.set_byte_enable_ptr(nullptr);
+        trans.set_dmi_allowed(false);
+        trans.set_response_status(tlm::TLM_INCOMPLETE_RESPONSE);
+        trans.set_address(address);
+        instr_bus->b_transport(trans, delay);
+
+        if (trans.is_response_error()) {
+            SC_REPORT_ERROR("CPU base", "Read memory");
+        }
+
+        if (!dmi_ptr_valid && trans.is_dmi_allowed()) {
+            tlm::tlm_dmi dmi_data;
+            dmi_ptr_valid = instr_bus->get_direct_mem_ptr(trans, dmi_data);
+            if (dmi_ptr_valid) {
+                dmi_ptr = dmi_data.get_dmi_ptr();
+                dmi_start = dmi_data.get_start_address();
+                dmi_end = dmi_data.get_end_address();
+            }
+        }
+        return data;
+    }
 
     void CPU::invalidate_direct_mem_ptr(sc_dt::uint64 start, sc_dt::uint64 end) {
         (void) start;

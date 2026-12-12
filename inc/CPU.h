@@ -20,6 +20,7 @@
 #include "C_extension.h"
 #include "M_extension.h"
 #include "A_extension.h"
+#include "MMU.h"
 #include "MemoryInterface.h"
 #include "Performance.h"
 #include "Registers.h"
@@ -106,6 +107,14 @@ namespace riscv_tlm {
         bool dmi_ptr_valid;
         tlm::tlm_generic_payload trans;
         unsigned char *dmi_ptr = nullptr;
+        std::uint64_t dmi_start = 0;
+        std::uint64_t dmi_end = 0;
+        AddressTranslator *mmu = nullptr;   /* only with the linux profile */
+
+        /**
+         * @brief Read 4 bytes of instruction memory at a physical address (DMI when possible)
+         */
+        std::uint32_t fetchPhysical(std::uint64_t address);
     };
 
     /**
