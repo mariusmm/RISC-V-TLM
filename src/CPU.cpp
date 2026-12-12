@@ -20,8 +20,6 @@ namespace riscv_tlm {
         mem_intf = nullptr;
         dmi_ptr_valid = false;
 
-        irq_already_down = false;
-        interrupt = false;
 
         irq_line_socket.register_b_transport(this, &CPU::call_interrupt);
 

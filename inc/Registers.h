@@ -36,8 +36,6 @@ namespace riscv_tlm {
 #define CSR_MIMPID (0xF13)
 #define CSR_MHARTID (0xF14)
 
-#define CSR_USTATUS (0x000)
-#define CSR_UEPC (0x041)
 #define CSR_SSTATUS (0x100)
 #define CSR_SEDELEG (0x102)
 
@@ -76,6 +74,16 @@ namespace riscv_tlm {
 #define CSR_INSTRETH (0xC02)
 
 #define CSR_STVEC (0x105)
+#define CSR_SIE (0x104)
+#define CSR_SCOUNTEREN (0x106)
+#define CSR_SATP (0x180)
+
+/* Supervisor interrupt bits, and the bits sstatus shows of mstatus */
+#define MIP_S_BITS (MIP_SSIP | MIP_STIP | MIP_SEIP)
+#define MIP_M_BITS (MIP_MSIP | MIP_MTIP | MIP_MEIP)
+#define SSTATUS_WRITE_MASK (MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP | MSTATUS_SUM | MSTATUS_MXR)
+/* Exceptions that medeleg can delegate: all standard causes except ECALL from M-mode */
+#define MEDELEG_MASK (0xB3FF & ~(1 << 11))
 
 #define MSTATUS_UIE (1 << 0)
 #define MSTATUS_SIE (1 << 1)
@@ -230,6 +238,10 @@ namespace riscv_tlm {
         /**
          * Default constructor
          */
+        /* Not copyable: it keeps pointers into its own CSR map */
+        Registers(const Registers &) = delete;
+        Registers &operator=(const Registers &) = delete;
+
         explicit Registers(Profile p = Profile::Embedded) : profile(p) {
             perf = Performance::getInstance();
 
@@ -241,6 +253,13 @@ namespace riscv_tlm {
                 CSR[CSR_MISA] |= MISA_U_EXTENSION;
             }
             setCSR(CSR_MSTATUS, CSR[CSR_MSTATUS]);   /* apply the WARL fields */
+
+            /* The interrupt check runs after every instruction: keep direct pointers to its CSRs
+             * (unordered_map elements do not move) */
+            csr_mstatus = &CSR[CSR_MSTATUS];
+            csr_mie = &CSR[CSR_MIE];
+            csr_mip = &CSR[CSR_MIP];
+            csr_mideleg = &CSR[CSR_MIDELEG];
             register_bank[sp] = Memory::SIZE - 16; // default stack at the end of the memory, 16-byte aligned
             register_PC = 0x80000000;       // default _start address
         };
@@ -333,6 +352,18 @@ namespace riscv_tlm {
                             - sc_core::sc_time(sc_core::SC_ZERO_TIME)).to_double())
                                                                    >> 32 & 0x00000000FFFFFFFF);
                     break;
+                case CSR_MIP:
+                    ret_value = CSR[CSR_MIP] | hw_pending;
+                    break;
+                case CSR_SSTATUS:
+                    ret_value = CSR[CSR_MSTATUS] & sstatusReadMask();
+                    break;
+                case CSR_SIE:
+                    ret_value = CSR[CSR_MIE] & CSR[CSR_MIDELEG];
+                    break;
+                case CSR_SIP:
+                    ret_value = (CSR[CSR_MIP] | hw_pending) & CSR[CSR_MIDELEG];
+                    break;
                     [[likely]] default:
                     ret_value = CSR[csr];
                     break;
@@ -349,11 +380,62 @@ namespace riscv_tlm {
             /* @FIXME: rv32mi-p-ma_fetch tests doesn't allow MISA to be writable,
              * but Volume II: Privileged Architecture v1.10 says MISA is writable (?)
              */
-            if (csr == CSR_MSTATUS) {
-                value = legalizeMstatus(value);
-            }
-            if (csr != CSR_MISA) {
-                CSR[csr] = value;
+            const T s_int = hasSupervisor() ? static_cast<T>(MIP_S_BITS) : 0;
+            switch (csr) {
+                case CSR_MISA:
+                    break;
+                case CSR_MSTATUS:
+                    CSR[csr] = legalizeMstatus(value);
+                    break;
+                case CSR_SSTATUS: {
+                    T mask = SSTATUS_WRITE_MASK;
+                    CSR[CSR_MSTATUS] = legalizeMstatus((CSR[CSR_MSTATUS] & ~mask) | (value & mask));
+                    break;
+                }
+                case CSR_MEDELEG:
+                    CSR[csr] = hasSupervisor() ? (value & static_cast<T>(MEDELEG_MASK)) : 0;
+                    break;
+                case CSR_MIDELEG:
+                    CSR[csr] = value & s_int;
+                    break;
+                case CSR_MIE:
+                    CSR[csr] = value & (static_cast<T>(MIP_M_BITS) | s_int);
+                    break;
+                case CSR_SIE: {
+                    T mask = CSR[CSR_MIDELEG];
+                    CSR[CSR_MIE] = (CSR[CSR_MIE] & ~mask) | (value & mask);
+                    break;
+                }
+                case CSR_MIP:
+                    /* Software can only set or clear the S-level bits; M-level bits come from devices */
+                    CSR[csr] = value & s_int;
+                    break;
+                case CSR_SIP: {
+                    /* Only SSIP is writable through sip, and only when delegated */
+                    T mask = CSR[CSR_MIDELEG] & static_cast<T>(MIP_SSIP);
+                    CSR[CSR_MIP] = (CSR[CSR_MIP] & ~mask) | (value & mask);
+                    break;
+                }
+                case CSR_MEPC:
+                case CSR_SEPC:
+                    /* With the C extension only bit 0 is always zero */
+                    CSR[csr] = value & ~static_cast<T>(1);
+                    break;
+                case CSR_SATP:
+                    /* Only Bare mode until the MMU exists: other modes leave satp unchanged */
+                    if constexpr (sizeof(T) == 8) {
+                        if ((value >> 60) == 0) {
+                            CSR[csr] = value;
+                        }
+                    } else {
+                        if ((value >> 31) == 0) {
+                            CSR[csr] = value;
+                        }
+                    }
+                    break;
+                [[likely]] default:
+                    CSR[csr] = value;
+                    break;
             }
         }
 
@@ -377,44 +459,129 @@ namespace riscv_tlm {
         }
 
         /**
-         * @brief Take a trap in M-mode: update mstatus, mepc, mcause, mtval, mode and PC
+         * @brief Take a trap: in S-mode when it comes from S or U and medeleg/mideleg delegates it,
+         *        otherwise in M-mode. Updates xstatus, xepc, xcause, xtval, the mode and the PC.
          * @param cause_code exception or interrupt code (without the interrupt bit)
          * @param interrupt true for an interrupt, false for an exception
-         * @param tval value for mtval
+         * @param tval value for xtval
          */
         void enterTrap(T cause_code, bool interrupt, T tval) {
             constexpr T interrupt_bit = static_cast<T>(1) << (sizeof(T) * 8 - 1);
             T mstatus = CSR[CSR_MSTATUS];
+            T deleg = interrupt ? CSR[CSR_MIDELEG] : CSR[CSR_MEDELEG];
+            bool to_s = hasSupervisor() && mode != PrivilegeMode::Machine && ((deleg >> cause_code) & 1);
+            T tvec;
 
-            /* MPIE <- MIE, MIE <- 0, MPP <- current mode */
-            if (mstatus & MSTATUS_MIE) {
-                mstatus |= MSTATUS_MPIE;
+            if (to_s) {
+                /* SPIE <- SIE, SIE <- 0, SPP <- current mode */
+                if (mstatus & MSTATUS_SIE) {
+                    mstatus |= MSTATUS_SPIE;
+                } else {
+                    mstatus &= ~static_cast<T>(MSTATUS_SPIE);
+                }
+                mstatus &= ~static_cast<T>(MSTATUS_SIE);
+                if (mode == PrivilegeMode::Supervisor) {
+                    mstatus |= MSTATUS_SPP;
+                } else {
+                    mstatus &= ~static_cast<T>(MSTATUS_SPP);
+                }
+                CSR[CSR_SEPC] = register_PC;
+                CSR[CSR_SCAUSE] = cause_code | (interrupt ? interrupt_bit : 0);
+                CSR[CSR_STVAL] = tval;
+                mode = PrivilegeMode::Supervisor;
+                tvec = CSR[CSR_STVEC];
             } else {
-                mstatus &= ~static_cast<T>(MSTATUS_MPIE);
+                /* MPIE <- MIE, MIE <- 0, MPP <- current mode */
+                if (mstatus & MSTATUS_MIE) {
+                    mstatus |= MSTATUS_MPIE;
+                } else {
+                    mstatus &= ~static_cast<T>(MSTATUS_MPIE);
+                }
+                mstatus &= ~static_cast<T>(MSTATUS_MIE);
+                mstatus &= ~static_cast<T>(MSTATUS_MPP_MASK);
+                mstatus |= static_cast<T>(mode) << MSTATUS_MPP_SHIFT;
+                CSR[CSR_MEPC] = register_PC;
+                CSR[CSR_MCAUSE] = cause_code | (interrupt ? interrupt_bit : 0);
+                CSR[CSR_MTVAL] = tval;
+                mode = PrivilegeMode::Machine;
+                tvec = CSR[CSR_MTVEC];
             }
-            mstatus &= ~static_cast<T>(MSTATUS_MIE);
-            mstatus &= ~static_cast<T>(MSTATUS_MPP_MASK);
-            mstatus |= static_cast<T>(mode) << MSTATUS_MPP_SHIFT;
             CSR[CSR_MSTATUS] = mstatus;
 
-            CSR[CSR_MEPC] = register_PC;
-            CSR[CSR_MCAUSE] = cause_code | (interrupt ? interrupt_bit : 0);
-            CSR[CSR_MTVAL] = tval;
-            mode = PrivilegeMode::Machine;
-
-            /* mtvec MODE 1 (vectored): interrupts go to BASE + 4 * cause */
-            T mtvec = CSR[CSR_MTVEC];
-            T base = mtvec & ~static_cast<T>(0x3);
-            if (interrupt && (mtvec & 0x3) == 1) {
+            /* xtvec MODE 1 (vectored): interrupts go to BASE + 4 * cause */
+            T base = tvec & ~static_cast<T>(0x3);
+            if (interrupt && (tvec & 0x3) == 1) {
                 register_PC = base + 4 * cause_code;
             } else {
                 register_PC = base;
             }
         }
 
+        /**
+         * @brief A device raises an M-level interrupt line (MSIP, MTIP or MEIP)
+         *
+         * The line is latched until the interrupt is taken (the devices signal edges).
+         */
+        void raiseHwInterrupt(unsigned int cause_code) {
+            hw_pending |= (static_cast<T>(1) << cause_code) & static_cast<T>(MIP_M_BITS);
+        }
+
+        /**
+         * @brief Highest-priority interrupt that can be taken now
+         * @return its cause code, or -1 if there is none
+         *
+         * Priority: MEI, MSI, MTI, SEI, SSI, STI. M-level interrupts are enabled below
+         * M-mode or when mstatus.MIE = 1; S-level (delegated) ones in U-mode, or in
+         * S-mode when mstatus.SIE = 1.
+         */
+        int pendingInterrupt() const {
+            T pending = (*csr_mip | hw_pending) & *csr_mie;
+            if (pending == 0) [[likely]] {
+                return -1;
+            }
+            T mstatus = *csr_mstatus;
+            T deleg = *csr_mideleg;
+            bool m_enabled = mode != PrivilegeMode::Machine || (mstatus & MSTATUS_MIE);
+            bool s_enabled = mode == PrivilegeMode::User
+                             || (mode == PrivilegeMode::Supervisor && (mstatus & MSTATUS_SIE));
+            T enabled = (m_enabled ? (pending & ~deleg) : 0) | (s_enabled ? (pending & deleg) : 0);
+            for (int cause : {11, 3, 7, 9, 1, 5}) {
+                if ((enabled >> cause) & 1) {
+                    return cause;
+                }
+            }
+            return -1;
+        }
+
+        /**
+         * @brief Take an interrupt: clear its latched device line and trap
+         */
+        void takeInterrupt(int cause_code) {
+            hw_pending &= ~(static_cast<T>(1) << cause_code);
+            enterTrap(static_cast<T>(cause_code), true, 0);
+        }
+
     private:
         Profile profile;
         PrivilegeMode mode = PrivilegeMode::Machine;
+        T hw_pending = 0;   /* latched device interrupt lines (mip M-level bits) */
+        T *csr_mstatus = nullptr;
+        T *csr_mie = nullptr;
+        T *csr_mip = nullptr;
+        T *csr_mideleg = nullptr;
+
+        /**
+         * @brief Bits of mstatus visible in sstatus
+         */
+        T sstatusReadMask() const {
+            T mask = MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP | MSTATUS_FS | MSTATUS_XS
+                     | MSTATUS_SUM | MSTATUS_MXR;
+            if constexpr (sizeof(T) == 8) {
+                mask |= static_cast<T>(0x3) << 32;   /* UXL */
+            }
+            mask |= static_cast<T>(1) << (sizeof(T) * 8 - 1);   /* SD */
+            return mask;
+        }
 
         /**
          * @brief Apply the WARL rules of mstatus for the implemented modes

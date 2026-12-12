@@ -15,8 +15,11 @@ namespace riscv_tlm {
         CSR[CSR_MISA] = MISA_MXL | MISA_M_EXTENSION | MISA_C_EXTENSION
                         | MISA_A_EXTENSION | MISA_I_BASE;
         CSR[CSR_MSTATUS] = 0x3 << 11;   /* MPP = M: only M-mode is implemented */
-        CSR[CSR_UEPC] = 0;
-        CSR[CSR_USTATUS] = 0;
+        /* CSRs read by the interrupt logic */
+        CSR[CSR_MIE] = 0;
+        CSR[CSR_MIP] = 0;
+        CSR[CSR_MIDELEG] = 0;
+        CSR[CSR_MEDELEG] = 0;
     }
 
     template<>
@@ -106,8 +109,11 @@ namespace riscv_tlm {
                         | MISA_A_EXTENSION | MISA_I_BASE;
         /* UXL/SXL stay 0 until S and U modes exist (#33) */
         CSR[CSR_MSTATUS] = 0x3 << 11;   /* MPP = M: only M-mode is implemented */
-        CSR[CSR_UEPC] = 0;
-        CSR[CSR_USTATUS] = 0;
+        /* CSRs read by the interrupt logic */
+        CSR[CSR_MIE] = 0;
+        CSR[CSR_MIP] = 0;
+        CSR[CSR_MIDELEG] = 0;
+        CSR[CSR_MEDELEG] = 0;
     }
 
     template<>
