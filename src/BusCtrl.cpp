@@ -43,29 +43,37 @@ namespace riscv_tlm {
             return;
         }
 
-        sc_dt::uint64 adr = trans.get_address() / 4;
+        sc_dt::uint64 address = trans.get_address();
 
-        if (adr >= TO_HOST_ADDRESS / 4) {
-            std::cout << "To host\n" << std::flush;
-            sc_core::sc_stop();
+        /* Devices set their own response; unmapped addresses get an address error */
+        trans.set_response_status(tlm::TLM_OK_RESPONSE);
+
+        if (address - ram_start < ram_length) [[likely]] {
+            memory_socket->b_transport(trans, delay);
             return;
         }
 
-        switch (adr) {
+        switch (address / 4) {
             case TIMER_MEMORY_ADDRESS_HI / 4:
             case TIMER_MEMORY_ADDRESS_LO / 4:
             case TIMERCMP_MEMORY_ADDRESS_HI / 4:
             case TIMERCMP_MEMORY_ADDRESS_LO / 4:
                 timer_socket->b_transport(trans, delay);
-                break;
+                return;
             case TRACE_MEMORY_ADDRESS / 4:
                 trace_socket->b_transport(trans, delay);
-                break;
-                [[likely]] default:
-                memory_socket->b_transport(trans, delay);
+                return;
+            default:
                 break;
         }
 
+        if (legacy_tohost_enabled && address >= TO_HOST_ADDRESS) {
+            std::cout << "To host\n" << std::flush;
+            sc_core::sc_stop();
+            return;
+        }
+
+        trans.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
 #if 0
         if (cmd == tlm::TLM_READ_COMMAND) {
           log->SC_log(Log::DEBUG) << "RD Address: @0x" << hex << adr << dec << endl;
@@ -73,8 +81,6 @@ namespace riscv_tlm {
           log->SC_log(Log::DEBUG) << "WR Address: @0x" << hex << adr << dec << endl;
         }
 #endif
-
-        trans.set_response_status(tlm::TLM_OK_RESPONSE);
     }
 
     bool BusCtrl::instr_direct_mem_ptr(tlm::tlm_generic_payload &gp,

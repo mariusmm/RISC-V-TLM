@@ -14,6 +14,8 @@
 
 #define SC_INCLUDE_DYNAMIC_PROCESSES
 
+#include <vector>
+
 #include "systemc"
 
 #include "tlm.h"
@@ -31,15 +33,27 @@ namespace riscv_tlm {
         // TLM-2 socket, defaults to 32-bits wide, base protocol
         tlm_utils::simple_target_socket<Memory> socket;
 
-        /* 16 MBytes */
-        enum {
-            SIZE = 0x1000000
-        };
+        /* Default RAM of the embedded profile: 16 MiB at address 0 */
+        static constexpr std::uint64_t DEFAULT_BASE = 0;
+        static constexpr std::uint64_t DEFAULT_SIZE = 0x1000000;
+
         const sc_core::sc_time LATENCY;
 
-        Memory(sc_core::sc_module_name const &name, std::string const &filename);
+        Memory(sc_core::sc_module_name const &name, std::string const &filename,
+               std::uint64_t base = DEFAULT_BASE, std::uint64_t size = DEFAULT_SIZE);
 
-        explicit Memory(const sc_core::sc_module_name &name);
+        explicit Memory(const sc_core::sc_module_name &name,
+                        std::uint64_t base = DEFAULT_BASE, std::uint64_t size = DEFAULT_SIZE);
+
+        std::uint64_t getBase() const { return base; }
+        std::uint64_t getSize() const { return mem.size(); }
+
+        /**
+         * @brief true if [address, address + length) is inside the memory
+         */
+        bool contains(std::uint64_t address, std::uint64_t length = 1) const {
+            return address >= base && address - base <= mem.size() && length <= mem.size() - (address - base);
+        }
 
         ~Memory() override;
 
@@ -47,7 +61,7 @@ namespace riscv_tlm {
          * @brief Returns Program Counter read from hexfile
          * @return Initial PC
          */
-        virtual std::uint32_t getPCfromHEX();
+        virtual std::uint64_t getPCfromHEX();
 
         // TLM-2 blocking transport method
         virtual void b_transport(tlm::tlm_generic_payload &trans,
@@ -69,7 +83,12 @@ namespace riscv_tlm {
         /**
          * @brief Memory array in bytes
          */
-        std::array<uint8_t, Memory::SIZE> mem{};
+        std::vector<uint8_t> mem;
+
+        /**
+         * @brief Physical address of the first byte
+         */
+        std::uint64_t base;
 
         /**
          * @brief Log class
@@ -79,7 +98,7 @@ namespace riscv_tlm {
         /**
          * @brief Program counter (PC) read from hex file
          */
-        std::uint32_t program_counter;
+        std::uint64_t program_counter;
 
         /**
          * @brief DMI can be used?

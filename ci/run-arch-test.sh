@@ -37,6 +37,15 @@ fi
 
 if [ "$XLEN" = 64 ]; then ABI=lp64; else ABI=ilp32; fi
 
+# The target link script puts the test at 0x0 (embedded RAM); the linux profile has its RAM at 0x80000000
+mkdir -p "$WORK"
+LINK_SCRIPT=$TARGET/link.ld
+if [ "$PROFILE" != embedded ]; then
+    LINK_SCRIPT=$WORK/link.ld
+    sed 's/^\( *\. = \)0x00000000;/\10x80000000;/' "$TARGET/link.ld" > "$LINK_SCRIPT"
+    grep -q '0x80000000' "$LINK_SCRIPT" || { echo "could not rebase $TARGET/link.ld" >&2; exit 2; }
+fi
+
 passed=(); failed=(); xpass=(); xfail=()
 xfails=$(grep -v '^\s*#' "$XFAIL_FILE" 2>/dev/null | awk 'NF {print $1}')
 is_xfail() { grep -qx "$1" <<< "$xfails"; }
@@ -64,7 +73,7 @@ for dev in "${DEVICES[@]}"; do
         result=FAIL
         if ! "${PREFIX}gcc" -march=$MARCH -mabi=$ABI -DXLEN=$XLEN $DEFS -static \
                 -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles \
-                -I"$SUITE_ROOT/riscv-test-suite/env" -I"$TARGET" -T"$TARGET/link.ld" \
+                -I"$SUITE_ROOT/riscv-test-suite/env" -I"$TARGET" -T"$LINK_SCRIPT" \
                 "$src" -o "$elf" > "$log" 2>&1; then
             echo "build error" >> "$log"
         else

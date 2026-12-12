@@ -7,5 +7,9 @@ rv64um-p-divw               DIVW result
 rv64um-p-divuw              DIVUW result
 rv64mi-p-breakpoint         no trigger module (tselect/tdata1)
 rv64mi-p-sbreak             EBREAK stops the simulation instead of only trapping
-rv64si-p-dirty              needs the MMU (#36)
 rv64si-p-sbreak             EBREAK stops the simulation instead of only trapping
+rv64ui-v-ma_data            misaligned load/store (as rv64ui-p-ma_data)
+rv64um-v-div                host SIGFPE crash on INT64_MIN / -1 (as rv64um-p-div)
+rv64um-v-rem                host SIGFPE crash on INT64_MIN % -1 (as rv64um-p-rem)
+rv64um-v-divw               DIVW result (as rv64um-p-divw)
+rv64um-v-divuw              DIVUW result (as rv64um-p-divuw)

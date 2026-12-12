@@ -61,7 +61,15 @@ namespace riscv_tlm {
                 return (entry.ppn << PAGE_SHIFT) | (vaddr & PAGE_MASK);
             }
 
-            return walk(vaddr, type, priv, status, satp_value);
+            try {
+                return walk(vaddr, type, priv, status, satp_value);
+            } catch (const MemoryTrap &trap) {
+                if (trap.cause == pageFault(type)) {
+                    throw;
+                }
+                /* A page-table access hit nothing on the bus: access fault for this access */
+                throw MemoryTrap{accessFault(type), vaddr};
+            }
         }
 
         void flush() override {
@@ -109,6 +117,17 @@ namespace riscv_tlm {
                 return (satp_value >> 60) == SATP_MODE_SV39;
             } else {
                 return (satp_value >> 31) != 0;
+            }
+        }
+
+        static std::uint64_t accessFault(AccessType type) {
+            switch (type) {
+                case AccessType::Fetch:
+                    return MemoryInterface::INSTRUCTION_ACCESS_FAULT;
+                case AccessType::Load:
+                    return MemoryInterface::LOAD_ACCESS_FAULT;
+                default:
+                    return MemoryInterface::STORE_ACCESS_FAULT;
             }
         }
 

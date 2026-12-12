@@ -32,6 +32,7 @@ namespace riscv_tlm {
 #define TIMERCMP_MEMORY_ADDRESS_LO 0x40004008
 #define TIMERCMP_MEMORY_ADDRESS_HI 0x4000400C
 
+/* Legacy end of simulation (embedded profile): any access at or above this address */
 #define TO_HOST_ADDRESS 0x90000000
 
 /**
@@ -99,6 +100,22 @@ namespace riscv_tlm {
         /**
          * @brief True when the program wrote to the tohost address
          */
+        /**
+         * @brief Address map
+         * @param ram_base first address of the main memory
+         * @param ram_size main memory size in bytes
+         * @param legacy_tohost true: any access at or above TO_HOST_ADDRESS stops the
+         *        simulation (embedded profile)
+         *
+         * Accesses outside the main memory and the devices get TLM_ADDRESS_ERROR_RESPONSE,
+         * which the CPU turns into an access fault.
+         */
+        void setMemoryMap(std::uint64_t ram_base, std::uint64_t ram_size, bool legacy_tohost) {
+            ram_start = ram_base;
+            ram_length = ram_size;
+            legacy_tohost_enabled = legacy_tohost;
+        }
+
         bool toHostWritten() const { return tohost_written; }
 
         /**
@@ -107,6 +124,9 @@ namespace riscv_tlm {
         std::uint64_t toHostValue() const { return tohost_value; }
 
     private:
+        std::uint64_t ram_start = 0;
+        std::uint64_t ram_length = 0x1000000;
+        bool legacy_tohost_enabled = true;
         bool tohost_enabled = false;
         std::uint64_t tohost_address = 0;
         bool tohost_written = false;

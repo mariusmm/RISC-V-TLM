@@ -7,8 +7,8 @@
 # RISCV_TLM local test for virtual memory (#36): Sv39 on RV64, Sv32 on RV32.
 # Runs only with S-mode (-P linux); passes at once without it.
 #
-# The first gigapage (RV64) or megapage (RV32) is identity-mapped, so the
-# test code runs at the same address in S-mode. TVA is a test window of
+# The gigapage (RV64) or megapage (RV32) that holds the test code and data
+# is identity-mapped, so the code runs at the same address in S-mode. TVA is a test window of
 # 4 KiB pages, mapped by a level-0 table:
 #   page 0: page_a  R W A D            page 4: page_a  X A (execute only)
 #   page 1: page_a  R A (read only)    page 5: page_c  R W (A = D = 0)
@@ -24,8 +24,10 @@
 # define STORE_PTE sd
 # define PTE_SHIFT 3
 # define TVA 0x40000000
-# define MISALIGNED_VA 0x80000000
+# define MISALIGNED_VA 0xC0000000
 # define SATP_PAGING (SATP_MODE_SV39 << 60)
+# define SUPERPAGE_SHIFT 30
+# define ROOT_INDEX_MASK 0x1ff
 RVTEST_RV64M
 #else
 # define STORE_PTE sw
@@ -33,6 +35,8 @@ RVTEST_RV64M
 # define TVA 0x00400000
 # define MISALIGNED_VA 0x00800000
 # define SATP_PAGING (1 << 31)
+# define SUPERPAGE_SHIFT 22
+# define ROOT_INDEX_MASK 0x3ff
 RVTEST_RV32M
 #endif
 
@@ -83,14 +87,20 @@ RVTEST_CODE_BEGIN
   beqz t0, pass
 
   # ---- page tables ----
-  # Identity map of the first gigapage/megapage: R W X A D
-  li t0, 0
+  # Identity map of the gigapage/megapage that holds the code: R W X A D
+  la t0, _start
+  srli t3, t0, SUPERPAGE_SHIFT
+  slli t0, t3, SUPERPAGE_SHIFT
   MAKE_PTE(t1, t0, PTE_V | PTE_R | PTE_W | PTE_X | PTE_A | PTE_D)
-  SET_PTE(root_table, 0)
+  andi t3, t3, ROOT_INDEX_MASK
+  slli t3, t3, PTE_SHIFT
+  la t2, root_table
+  add t2, t2, t3
+  STORE_PTE t1, 0(t2)
   # Misaligned superpage (PPN low bit set)
   li t0, PG
   MAKE_PTE(t1, t0, PTE_V | PTE_R | PTE_W | PTE_A | PTE_D)
-  SET_PTE(root_table, 2)
+  SET_PTE(root_table, (MISALIGNED_VA >> SUPERPAGE_SHIFT))
 #if __riscv_xlen == 64
   # TVA: root[1] -> mid_table[0] -> leaf_table
   la t0, mid_table

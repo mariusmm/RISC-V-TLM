@@ -263,7 +263,6 @@ namespace riscv_tlm {
             csr_mie = &CSR[CSR_MIE];
             csr_mip = &CSR[CSR_MIP];
             csr_mideleg = &CSR[CSR_MIDELEG];
-            register_bank[sp] = Memory::SIZE - 16; // default stack at the end of the memory, 16-byte aligned
             register_PC = 0x80000000;       // default _start address
         };
 
