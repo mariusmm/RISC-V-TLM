@@ -136,8 +136,10 @@ namespace riscv_tlm {
                                 register_bank->incPC();
                             }
                         } else {
-                            std::cout << "Extension not implemented yet" << std::endl;
-                            inst.dump();
+                            if (!register_bank->hasSupervisor()) {
+                                std::cout << "Extension not implemented yet" << std::endl;
+                                inst.dump();
+                            }
                             base_inst->NOP();
                         }
                     }
@@ -149,7 +151,7 @@ namespace riscv_tlm {
                                      static_cast<BaseType>(memory_trap.tval));
         }
 
-        if (breakpoint) {
+        if (breakpoint && !register_bank->hasSupervisor()) {
             std::cout << "Breakpoint set to true\n";
         }
 

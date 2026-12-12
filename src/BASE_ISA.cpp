@@ -89,8 +89,10 @@ namespace riscv_tlm {
         rs2 = get_shamt();
 
         if (rs2 >= 0x20) {
-            std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
-            sc_core::sc_stop();
+            if (!this->regs->hasSupervisor()) {
+                std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
+                sc_core::sc_stop();
+            }
             this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
 
             return false;
@@ -304,8 +306,10 @@ namespace riscv_tlm {
         rs2 = this->get_shamt_slli();
 
         if (rs2 >= 0x40) {
-            std::cout << "ILLEGAL INSTRUCTION, shamt[5] > 0x40" << "\n";
-            sc_core::sc_stop();
+            if (!this->regs->hasSupervisor()) {
+                std::cout << "ILLEGAL INSTRUCTION, shamt[5] > 0x40" << "\n";
+                sc_core::sc_stop();
+            }
             this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
 
             return false;

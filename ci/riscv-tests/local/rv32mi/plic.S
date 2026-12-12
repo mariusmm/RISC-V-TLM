@@ -169,6 +169,28 @@ RVTEST_CODE_BEGIN
   bne s4, t0, fail
   EXPECT_MIP(MIP_MEIP, 0)
 
+  # 10: CSRRS/CSRRC on mip keep the PLIC's SEIP out of the software-writable bit
+  # (OpenSBI sets and clears STIP this way while a device line may be high)
+  li TESTNUM, 10
+  li t1, ENABLE0
+  sw zero, 0(t1)
+  li t1, ENABLE1
+  li t0, 1 << UART_IRQ
+  sw t0, 0(t1)
+  UART_SEND('E')
+  EXPECT_MIP(MIP_SEIP, 1)
+  li t0, MIP_STIP
+  csrs mip, t0
+  csrc mip, t0
+  csrsi mip, 0
+  li t1, CLAIM1
+  lw t2, 0(t1)
+  UART_RECEIVE
+  sw t2, 0(t1)
+  EXPECT_MIP(MIP_SEIP, 0)
+  li t1, ENABLE1
+  sw zero, 0(t1)
+
   sb zero, 1(s0)
   sb zero, 4(s0)
 

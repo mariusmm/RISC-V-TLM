@@ -9,6 +9,8 @@
 #ifndef M_EXTENSION__H
 #define M_EXTENSION__H
 
+#include <limits>
+
 #include "systemc"
 
 #include "extension_base.h"
@@ -172,8 +174,8 @@ namespace riscv_tlm {
 
             if (divisor == 0) {
                 result = -1;
-            } else if ((divisor == -1) && (dividend == static_cast<std::int32_t>(0x80000000))) {
-                result = 0x0000000080000000;
+            } else if ((divisor == -1) && (dividend == std::numeric_limits<signed_T>::min())) {
+                result = dividend;   /* overflow: the dividend (the host would trap) */
             } else {
                 result = dividend / divisor;
             }
@@ -226,8 +228,8 @@ namespace riscv_tlm {
 
             if (divisor == 0) {
                 result = dividend;
-            } else if ((divisor == -1) && (dividend == static_cast<std::int32_t>(0x80000000))) {
-                result = 0;
+            } else if (divisor == -1) {
+                result = 0;   /* also the overflow case (the host would trap) */
             } else {
                 result = dividend % divisor;
             }
@@ -301,8 +303,8 @@ namespace riscv_tlm {
 
             if (divisor == 0) {
                 result = -1;
-            } else if ((divisor == -1) && (dividend == static_cast<std::int32_t>(0x80000000))) {
-                result = 0x0000000080000000;
+            } else if ((divisor == -1) && (dividend == std::numeric_limits<std::int32_t>::min())) {
+                result = dividend;   /* overflow: -2^31, sign-extended */
             } else {
                 result = dividend / divisor;
             }
@@ -329,9 +331,8 @@ namespace riscv_tlm {
 
             if (divisor == 0) {
                 result = -1;
-            } else if ((divisor == 0xFFFFFFFF) && (dividend == static_cast<std::uint32_t>(0x80000000))) {
-                result = 0x0000000080000000;
             } else {
+                /* 32-bit result, sign-extended */
                 result = static_cast<std::int32_t>(dividend / divisor);
             }
 

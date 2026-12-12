@@ -1004,8 +1004,10 @@ namespace riscv_tlm {
             rs2 = get_shamt();
 
             if (rs2 >= 0x20) {
-                std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
-                sc_core::sc_stop();
+                if (!this->regs->hasSupervisor()) {
+                    std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
+                    sc_core::sc_stop();
+                }
                 this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
 
                 return false;
@@ -1035,8 +1037,10 @@ namespace riscv_tlm {
             rs2 = get_shamt();
 
             if (rs2 >= 0x20) {
-                std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
-                sc_core::sc_stop();
+                if (!this->regs->hasSupervisor()) {
+                    std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
+                    sc_core::sc_stop();
+                }
                 this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
 
                 return false;
@@ -1396,11 +1400,13 @@ namespace riscv_tlm {
         bool Exec_EBREAK() {
 
             this->logger->debug("{} ns. PC: 0x{:x}. EBREAK", sc_core::sc_time_stamp().value(), this->regs->getPC());
-            std::cout << std::endl << "EBRAK  Instruction called, dumping information"
-                      << std::endl;
-            this->regs->dump();
-            std::cout << "Simulation time " << sc_core::sc_time_stamp() << "\n";
-            this->perf->dump();
+            if (!this->regs->hasSupervisor()) {
+                std::cout << std::endl << "EBRAK  Instruction called, dumping information"
+                          << std::endl;
+                this->regs->dump();
+                std::cout << "Simulation time " << sc_core::sc_time_stamp() << "\n";
+                this->perf->dump();
+            }
 
             this->RaiseException(Exception_cause::BREAK, this->m_instr.to_uint());
 
@@ -1473,7 +1479,7 @@ namespace riscv_tlm {
             this->regs->setValue(rd, aux);   /* no effect when rd == x0 */
 
             /* With rs1 == x0 the CSR is only read, never written (spec) */
-            aux2 = aux | bitmask;
+            aux2 = this->regs->getCSRForUpdate(csr, aux) | bitmask;
             if (rs1 != 0) {
                 this->regs->setCSR(csr, aux2);
             }
@@ -1506,7 +1512,7 @@ namespace riscv_tlm {
             this->regs->setValue(rd, aux);   /* no effect when rd == x0 */
 
             /* With rs1 == x0 the CSR is only read, never written (spec) */
-            aux2 = aux & ~bitmask;
+            aux2 = this->regs->getCSRForUpdate(csr, aux) & ~bitmask;
             if (rs1 != 0) {
                 this->regs->setCSR(csr, aux2);
             }
@@ -1567,7 +1573,7 @@ namespace riscv_tlm {
 
             /* With uimm == 0 the CSR is only read, never written (spec) */
             bitmask = rs1;
-            aux = aux | bitmask;
+            aux = this->regs->getCSRForUpdate(csr, aux) | bitmask;
             if (rs1 != 0) {
                 this->regs->setCSR(csr, aux);
             }
@@ -1599,7 +1605,7 @@ namespace riscv_tlm {
 
             /* With uimm == 0 the CSR is only read, never written (spec) */
             bitmask = rs1;
-            aux = aux & ~bitmask;
+            aux = this->regs->getCSRForUpdate(csr, aux) & ~bitmask;
             if (rs1 != 0) {
                 this->regs->setCSR(csr, aux);
             }
@@ -1862,7 +1868,9 @@ namespace riscv_tlm {
                 case OP_ECALL:
                     PC_not_affected = Exec_ECALL();
                     *breakpoint = true;
-                    std::cout << "ECALL" << std::endl;
+                    if (!this->regs->hasSupervisor()) {
+                        std::cout << "ECALL" << std::endl;
+                    }
                     break;
                 case OP_EBREAK:
                     PC_not_affected = Exec_EBREAK();
@@ -1932,10 +1940,11 @@ namespace riscv_tlm {
                     Exec_SRAW();
                     break;
                 [[unlikely]] default:
-                    std::cout << "Wrong instruction" << "\n";
-                    inst.dump();
-                    this->NOP();
-                    //sc_stop();
+                    if (!this->regs->hasSupervisor()) {
+                        std::cout << "Wrong instruction" << "\n";
+                        inst.dump();
+                    }
+                    PC_not_affected = this->NOP();
                     break;
             }
 

@@ -49,6 +49,7 @@ namespace riscv_tlm {
 
         constexpr std::uint32_t CPU_INTC_PHANDLE = 1;
         constexpr std::uint32_t PLIC_PHANDLE = 2;
+        constexpr std::uint32_t TEST_PHANDLE = 3;
     }
 
     void FdtWriter::token(std::uint32_t value) {
@@ -193,6 +194,12 @@ namespace riscv_tlm {
         fdt.propertyString("compatible", "simple-bus");
         fdt.propertyEmpty("ranges");
 
+        fdt.beginNode("test@" + hex(TEST_BASE));
+        fdt.propertyStrings("compatible", {"sifive,test1", "sifive,test0", "syscon"});
+        fdt.propertyCells("reg", reg(TEST_BASE, TEST_SIZE));
+        fdt.propertyU32("phandle", TEST_PHANDLE);
+        fdt.endNode();
+
         fdt.beginNode("clint@" + hex(CLINT_BASE));
         fdt.propertyStrings("compatible", {"sifive,clint0", "riscv,clint0"});
         fdt.propertyCells("reg", reg(CLINT_BASE, CLINT_SIZE));
@@ -221,6 +228,21 @@ namespace riscv_tlm {
         fdt.endNode();
 
         fdt.endNode();   /* soc */
+
+        /* Power off and reboot through the test device (syscon) */
+        fdt.beginNode("poweroff");
+        fdt.propertyString("compatible", "syscon-poweroff");
+        fdt.propertyU32("regmap", TEST_PHANDLE);
+        fdt.propertyU32("offset", 0);
+        fdt.propertyU32("value", TEST_PASS);
+        fdt.endNode();
+
+        fdt.beginNode("reboot");
+        fdt.propertyString("compatible", "syscon-reboot");
+        fdt.propertyU32("regmap", TEST_PHANDLE);
+        fdt.propertyU32("offset", 0);
+        fdt.propertyU32("value", TEST_RESET);
+        fdt.endNode();
         fdt.endNode();   /* root */
         return fdt.finish();
     }
