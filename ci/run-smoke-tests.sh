@@ -28,7 +28,7 @@ TESTS=(
   "trace3|$BARE $T/C/trace3/trace3.c|1000000|^abcde"
   "malloc_test|$NEWLIB $T/C/malloc_test/malloc_test.c $T/C/malloc_test/helper_functions.c|100000000|Malloc Test;Test were OK"
   "dhrystone|$NEWLIB $T/C/dhrystone/dhrystone.c $T/C/dhrystone/helper_functions.c|2000000000|Execution starts;Execution ends;Int_Glob: +5"
-  "freertos|$NEWLIB -I$T/FreeRTOS $T/FreeRTOS/*.c $T/FreeRTOS/portasm.S|2000000000|Starting FreeRTOS test;Task 1 starts;T1: Tick [0-9]{3}"
+  "freertos|$NEWLIB -I$T/FreeRTOS $T/FreeRTOS/*.c $T/FreeRTOS/portasm.S|200000000|Starting FreeRTOS test;Task 1 starts;T1: Tick [0-9]{3}"
 )
 
 status=0

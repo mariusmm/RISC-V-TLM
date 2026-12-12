@@ -102,8 +102,6 @@ namespace riscv_tlm {
         std::shared_ptr<spdlog::logger> logger;
         tlm_utils::tlm_quantumkeeper *m_qk;
         Instruction inst;
-        bool interrupt;
-        bool irq_already_down;
         sc_core::sc_time default_time;
         bool dmi_ptr_valid;
         tlm::tlm_generic_payload trans;
@@ -141,7 +139,6 @@ namespace riscv_tlm {
         M_extension<BaseType> *m_inst;
         A_extension<BaseType> *a_inst;
         BASE_ISA<BaseType> *base_inst;
-        BaseType int_cause;
         BaseType INSTR;
 
         /**
@@ -196,7 +193,6 @@ namespace riscv_tlm {
         M_extension<BaseType> *m_inst;
         A_extension<BaseType> *a_inst;
         BASE_ISA<BaseType> *base_inst;
-        BaseType int_cause;
         BaseType INSTR;
 
         /**

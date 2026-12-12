@@ -1600,24 +1600,10 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_URET() const {
-            unsigned_T new_pc = this->regs->getCSR(CSR_UEPC);
-            unsigned_T ustatus = this->regs->getCSR(CSR_USTATUS);
-
-            this->logger->debug("{} ns. PC: 0x{:x}. URET: PC <- 0x{:x}", sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(), new_pc);
-
-            this->regs->setPC(new_pc);
-            /* USTATUS: UIE = UPIE, UPIE = 1 */
-            if (ustatus & USTATUS_UPIE) {
-                ustatus |= USTATUS_UIE;
-            } else {
-                ustatus &= static_cast<unsigned_T>(~USTATUS_UIE);
-            }
-            ustatus |= USTATUS_UPIE;
-            this->regs->setCSR(CSR_USTATUS, ustatus);
-
-            return true;
+        bool Exec_URET() {
+            /* The N extension (user-level traps) was removed from the spec: URET is illegal */
+            this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
+            return false;
         }
 
         bool Exec_SRET() {
