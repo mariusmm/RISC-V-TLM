@@ -15,6 +15,14 @@ namespace riscv_tlm::platform {
     constexpr std::uint64_t CLINT_BASE = 0x02000000;
     constexpr std::uint64_t CLINT_SIZE = 0x10000;
 
+    /* linux profile: PLIC, sources 1 to PLIC_SOURCES - 1 */
+    constexpr std::uint64_t PLIC_BASE = 0x0C000000;
+    constexpr std::uint64_t PLIC_SIZE = 0x4000000;
+    constexpr unsigned int PLIC_SOURCES = 32;
+
+    /* PLIC source of each device */
+    constexpr unsigned int UART_IRQ = 10;
+
     /* linux profile: NS16550A UART, 8-bit registers */
     constexpr std::uint64_t UART_BASE = 0x10000000;
     constexpr std::uint64_t UART_SIZE = 0x100;
