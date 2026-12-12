@@ -11,6 +11,7 @@
 
 #define SC_INCLUDE_DYNAMIC_PROCESSES
 
+#include <chrono>
 #include "systemc"
 #include "tlm.h"
 #include "tlm_utils/simple_initiator_socket.h"
@@ -98,7 +99,15 @@ namespace riscv_tlm {
 
         void irq_b_transport(int /* id */, tlm::tlm_generic_payload &trans, sc_core::sc_time &delay) {
             call_interrupt(trans, delay);
+            irq_event.notify();
         }
+
+        /**
+         * @brief After a WFI: stop fetching until an interrupt is pending and enabled in mie
+         * (the global enables do not matter). Simulated time goes on to the next device event.
+         * Implemented by the derived classes, which own the register bank.
+         */
+        virtual void waitForInterrupt() = 0;
 
         /**
          * @brief Boot convention of OpenSBI and Linux: a0 = hart ID, a1 = device tree address
@@ -116,6 +125,27 @@ namespace riscv_tlm {
         tlm_utils::tlm_quantumkeeper *m_qk;
         Instruction inst;
         sc_core::sc_time default_time;
+        sc_core::sc_event irq_event;    /* an interrupt line changed */
+
+        /**
+         * @brief Wait for a device interrupt line to change, or for the WFI time-out
+         * @param real_time keep simulated time from running ahead of the host clock
+         *
+         * The time-out lets a WFI end even when nothing in the simulation will notify the event
+         * (WFI may end at any time; the software loops on it).
+         *
+         * With real_time (linux profile) the idle time of one WFI takes at least as long on the
+         * host as in the simulation: an idle system then hardly uses the host CPU, and a
+         * one-second sleep takes about one second. Busy code still runs as fast as it can.
+         */
+        void waitIrqEvent(bool real_time);
+
+        /**
+         * @brief Start of the current WFI: host clock and simulated time (for real_time)
+         */
+        void startWfiPacing();
+        std::chrono::steady_clock::time_point wfi_host_start;
+        sc_core::sc_time wfi_sim_start;
         bool dmi_ptr_valid;
         tlm::tlm_generic_payload trans;
         unsigned char *dmi_ptr = nullptr;
@@ -182,6 +212,8 @@ namespace riscv_tlm {
          *
          * it triggers an IRQ when called
          */
+        void waitForInterrupt() override;
+
         void call_interrupt(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) override;
 
@@ -245,6 +277,8 @@ namespace riscv_tlm {
          *
          * it triggers an IRQ when called
          */
+        void waitForInterrupt() override;
+
         void call_interrupt(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) override;
 

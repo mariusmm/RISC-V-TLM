@@ -10,7 +10,9 @@
 #   - mip.MTIP is a level: set while mtime >= mtimecmp, cleared by a new mtimecmp;
 #   - the machine timer interrupt arrives when mtime reaches mtimecmp;
 #   - msip drives mip.MSIP and the machine software interrupt;
-#   - 32-bit accesses to the 64-bit registers.
+#   - 32-bit accesses to the 64-bit registers;
+#   - WFI (#44) stops fetching until the timer interrupt is pending, even with
+#     mstatus.MIE = 0 (then no trap), and is a no-op when mie = 0.
 #
 
 #include "riscv_test.h"
@@ -154,6 +156,35 @@ RVTEST_CODE_BEGIN
   li t0, 0x0000abcd
   bne t2, t0, fail
   SET_MTIMECMP_MAX(t0, t1)
+
+  # 11: WFI waits until mtime reaches mtimecmp (1 ms ahead: 100000 instructions if it
+  # did not wait), with mstatus.MIE = 0: it ends on mip & mie, and no trap is taken
+  li TESTNUM, 11
+  li s1, 0
+  READ_MTIME(a0, t0)
+  li t0, 10000
+  add a0, a0, t0
+  SET_MTIMECMP(a0, t1)
+  li t0, MIP_MTIP
+  csrw mie, t0
+  csrr a2, minstret
+  wfi
+  csrr a3, minstret
+  READ_MTIME(a1, t0)
+  csrw mie, zero
+  bnez s1, fail
+  bltu a1, a0, fail          # mtime >= mtimecmp
+  csrr t0, mip
+  andi t0, t0, MIP_MTIP
+  beqz t0, fail
+  sub a3, a3, a2
+  li t0, 100
+  bgeu a3, t0, fail          # a few instructions, not a busy loop
+  SET_MTIMECMP_MAX(t0, t1)
+
+  # 12: with every interrupt disabled in mie, WFI is a no-op (nothing could end it)
+  li TESTNUM, 12
+  wfi
 
   TEST_PASSFAIL
 

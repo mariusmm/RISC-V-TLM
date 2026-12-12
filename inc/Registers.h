@@ -688,6 +688,33 @@ namespace riscv_tlm {
         }
 
         /**
+         * @brief An interrupt is pending and enabled in mie, whatever mstatus.MIE/SIE say:
+         * the condition that ends a WFI
+         */
+        bool wakeUpPending() const {
+            return ((*csr_mip | hw_pending | hw_level) & *csr_mie) != 0;
+        }
+
+        /**
+         * @brief Some interrupt is enabled in mie, so a WFI can end
+         */
+        bool anyInterruptEnabled() const { return *csr_mie != 0; }
+
+        /**
+         * @brief WFI was executed: the CPU thread waits for an interrupt after this instruction
+         */
+        void requestWaitForInterrupt() { wfi_requested = true; }
+
+        /**
+         * @brief Read and clear the WFI request
+         */
+        bool takeWaitForInterrupt() {
+            bool requested = wfi_requested;
+            wfi_requested = false;
+            return requested;
+        }
+
+        /**
          * @brief Take an interrupt: clear its latched device line and trap
          */
         void takeInterrupt(int cause_code) {
@@ -700,6 +727,7 @@ namespace riscv_tlm {
         PrivilegeMode mode = PrivilegeMode::Machine;
         T hw_pending = 0;   /* latched device interrupt lines (mip M-level bits) */
         T hw_level = 0;     /* level device interrupt lines */
+        bool wfi_requested = false;  /* WFI executed, the CPU thread has not waited yet */
 
         /* time CSR: nanoseconds (embedded) or mtime at platform::TIMEBASE_HZ (linux) */
         std::uint64_t timeCounter() const {
