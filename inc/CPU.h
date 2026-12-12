@@ -124,7 +124,8 @@ namespace riscv_tlm {
          * @param PC   Program Counter initialize value
          * @param debug To start debugging
          */
-        CPURV32(sc_core::sc_module_name const &name, BaseType PC, bool debug);
+        CPURV32(sc_core::sc_module_name const &name, BaseType PC, bool debug,
+                Profile profile = Profile::Embedded);
 
         /**
          * @brief Destructor
@@ -178,7 +179,8 @@ namespace riscv_tlm {
          * @param PC   Program Counter initialize value
          * @param debug To start debugging
          */
-        CPURV64(sc_core::sc_module_name const &name, BaseType PC, bool debug);
+        CPURV64(sc_core::sc_module_name const &name, BaseType PC, bool debug,
+                Profile profile = Profile::Embedded);
 
         /**
          * @brief Destructor

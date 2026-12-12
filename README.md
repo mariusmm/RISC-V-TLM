@@ -180,6 +180,10 @@ make
 
 -R 32 or 64 to choose 32-bit or 64-bit architecture
 
+-P profile: the simulated platform.
+* `embedded` (default): M-mode only. The model for bare-metal programs and RTOSes such as FreeRTOS; `mstatus.MPP` always reads M and `misa` has no S or U.
+* `linux`: M, S and U privilege modes, as an operating system needs. The work to boot Linux (MMU, platform devices) builds on this profile.
+
 -T dump the signature region (riscv-arch-test) at the end of the simulation
 
 -c console mode: the Trace peripheral writes to stdout instead of an xterm, and the simulator does not wait for Enter at the end.
