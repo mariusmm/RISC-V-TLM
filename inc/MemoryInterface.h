@@ -73,6 +73,8 @@ namespace riscv_tlm {
 
         /**
          * @brief Data read at a virtual address (translated when an MMU is set)
+         * @param addr virtual address
+         * @param size size of the data to read in bytes
          * @param type Load, or Store for the read of an AMO
          */
         std::uint32_t readDataMem(std::uint64_t addr, int size, AccessType type = AccessType::Load) {

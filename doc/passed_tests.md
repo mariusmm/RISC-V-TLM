@@ -1,244 +1,67 @@
-# Tests
+# Test results
 
-Using riscv-arch-test (commit #acf857c68f3e5a476da24cff653b51176ac14dbf)
+CI runs these tests on every pull request (`.github/workflows/ci.yml`). The tables give the results of `master` with
+the `WFI` change (#44), from a local run of every suite with GCC, Clang and ASan + UBSan builds. The three builds give
+the same results.
 
-## Setup
-
-+ Copy doc/riscv-arch-test/RISCV-TLM to riscv-arch-test/riscv-target/
-+ Run tests
-
-```make verify```
+The test suites are pinned in the workflow file:
+- riscv-tests: `61d7d4863db26c864aeeb84c8381b614b762085e`;
+- riscv-arch-test: `6f7f47bdc61c0c51c0cbf75789678a1235eeefc2`.
 
 ## Results
-### RV 64
 
-#### I Extension
-+ Check add-01                    ... OK 
-+ Check addi-01                   ... OK 
-+ Check addiw-01                  ... OK 
-+ Check addw-01                   ... OK 
-+ Check and-01                    ... OK 
-+ Check andi-01                   ... OK 
-+ Check auipc-01                  ... OK 
-+ Check beq-01                    ... OK 
-+ Check bge-01                    ... OK 
-+ Check bgeu-01                   ... OK 
-+ Check blt-01                    ... OK 
-+ Check bltu-01                   ... OK 
-+ Check bne-01                    ... OK 
-+ Check fence-01                  ... OK 
-+ Check jal-01                    ... OK 
-+ Check jalr-01                   ... OK 
-+ Check lb-align-01               ... OK 
-+ Check lbu-align-01              ... OK 
-+ Check ld-align-01               ... OK 
-+ Check lh-align-01               ... OK 
-+ Check lhu-align-01              ... OK 
-+ Check lui-01                    ... OK 
-+ Check lw-align-01               ... OK 
-+ Check lwu-align-01              ... OK 
-+ Check or-01                     ... OK 
-+ Check ori-01                    ... OK 
-+ Check sb-align-01               ... OK 
-+ Check sd-align-01               ... OK 
-+ Check sh-align-01               ... OK 
-+ Check sll-01                    ... OK 
-+ Check slli-01                   ... OK 
-+ Check slliw-01                  ... OK 
-+ Check sllw-01                   ... OK 
-+ Check slt-01                    ... OK 
-+ Check slti-01                   ... OK 
-+ Check sltiu-01                  ... OK 
-+ Check sltu-01                   ... OK 
-+ Check sra-01                    ... OK 
-+ Check srai-01                   ... OK 
-+ Check sraiw-01                  ... OK 
-+ Check sraw-01                   ... OK 
-+ Check srl-01                    ... OK 
-+ Check srli-01                   ... OK 
-+ Check srliw-01                  ... OK 
-+ Check srlw-01                   ... OK 
-+ Check sub-01                    ... OK 
-+ Check subw-01                   ... OK 
-+ Check sw-align-01               ... OK 
-+ Check xor-01                    ... OK 
-+ Check xori-01                   ... OK 
+"Pass" counts the tests that pass. "Known failures" are listed, with the reason, in `ci/riscv-tests/xfail-*.txt` and
+`ci/arch-test/xfail-*.txt`; `doc/SPEC_COMPLIANCE.md` (section 5) explains them.
 
-#### C Extension
-+ Check cadd-01                   ... OK 
-+ Check caddi-01                  ... OK 
-+ Check caddi16sp-01              ... OK 
-+ Check caddi4spn-01              ... OK 
-+ Check caddiw-01                 ... OK 
-+ Check caddw-01                  ... OK 
-+ Check cand-01                   ... OK 
-+ Check candi-01                  ... OK 
-+ Check cbeqz-01                  ... OK 
-+ Check cbnez-01                  ... OK 
-+ Check cebreak-01                ... OK
-+ Check cj-01                     ... OK 
-+ Check cjalr-01                  ... OK 
-+ Check cjr-01                    ... OK 
-+ Check cld-01                    ... OK 
-+ Check cldsp-01                  ... OK 
-+ Check cli-01                    ... OK 
-+ Check clui-01                   ... OK 
-+ Check clw-01                    ... OK 
-+ Check clwsp-01                  ... OK 
-+ Check cmv-01                    ... OK 
-+ Check cnop-01                   ... OK 
-+ Check cor-01                    ... OK 
-+ Check csd-01                    ... OK 
-+ Check csdsp-01                  ... OK 
-+ Check cslli-01                  ... OK 
-+ Check csrai-01                  ... OK 
-+ Check csrli-01                  ... OK 
-+ Check csub-01                   ... OK 
-+ Check csubw-01                  ... OK 
-+ Check csw-01                    ... OK 
-+ Check cswsp-01                  ... OK 
-+ Check cxor-01                   ... OK 
+### `embedded` profile (M-mode only)
 
-#### M Extension
-+ Check div-01                    ... OK 
-+ Check divu-01                   ... OK 
-+ Check divuw-01                  ... OK 
-+ Check divw-01                   ... OK 
-+ Check mul-01                    ... OK 
-+ Check mulh-01                   ... OK 
-+ Check mulhsu-01                 ... OK 
-+ Check mulhu-01                  ... OK 
-+ Check mulw-01                   ... OK 
-+ Check rem-01                    ... OK 
-+ Check remu-01                   ... OK 
-+ Check remuw-01                  ... OK 
-+ Check remw-01                   ... OK 
+| Suite | RV32 pass | RV32 known failures | RV64 pass | RV64 known failures |
+| --- | --- | --- | --- | --- |
+| riscv-tests (`ui um ua uc mi` + local tests) | 83 | 5 | 113 | 3 |
+| riscv-arch-test (`I M C Zifencei privilege`) | 83 | 7 | 106 | 10 |
 
-#### Privilege
-+ Check ebreak                    ... OK 
-+ Check ecall                     ... OK 
-+ Check misalign1-jalr-01         ... OK 
-+ Check misalign2-jalr-01         ... OK 
-+ Check misalign-beq-01           ... OK 
-+ Check misalign-bge-01           ... OK 
-+ Check misalign-bgeu-01          ... OK 
-+ Check misalign-blt-01           ... OK 
-+ Check misalign-bltu-01          ... OK 
-+ Check misalign-bne-01           ... OK 
-+ Check misalign-jal-01           ... OK 
-+ Check misalign-ld-01            ... FAIL 
-+ Check misalign-lh-01            ... FAIL 
-+ Check misalign-lhu-01           ... FAIL 
-+ Check misalign-lw-01            ... FAIL 
-+ Check misalign-lwu-01           ... FAIL 
-+ Check misalign-sd-01            ... FAIL 
-+ Check misalign-sh-01            ... FAIL 
-+ Check misalign-sw-01            ... FAIL 
+Example programs: 6 of 6 (`trace`, `trace2`, `trace3`, `malloc_test`, `dhrystone`, `freertos`). FreeRTOS runs at
+about 7 million instructions per second.
 
-#### Zfencei
-+ Check Fencei                    ... OK 
+### `linux` profile (M/S/U modes, MMU)
 
+| Suite | RV32 pass | RV32 known failures | RV64 pass | RV64 known failures |
+| --- | --- | --- | --- | --- |
+| riscv-tests (`ui um ua uc mi si` + `v` variants of `ui um ua uc` + local tests) | 152 | 4 | 208 | 3 |
+| riscv-arch-test (`I M C Zifencei privilege`) | 83 | 7 | 108 | 8 |
 
-### RV32
+Other tests:
+- loader and device tree: 10 of 10;
+- UART: 4 of 4;
+- Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes.
 
-#### I Extension
-+ Check add-01                    ... OK 
-+ Check addi-01                   ... OK 
-+ Check and-01                    ... OK 
-+ Check andi-01                   ... OK 
-+ Check auipc-01                  ... OK 
-+ Check beq-01                    ... OK 
-+ Check bge-01                    ... OK 
-+ Check bgeu-01                   ... OK 
-+ Check blt-01                    ... OK 
-+ Check bltu-01                   ... OK 
-+ Check bne-01                    ... OK 
-+ Check fence-01                  ... OK 
-+ Check jal-01                    ... OK 
-+ Check jalr-01                   ... OK 
-+ Check lb-align-01               ... OK 
-+ Check lbu-align-01              ... OK 
-+ Check lh-align-01               ... OK 
-+ Check lhu-align-01              ... OK 
-+ Check lui-01                    ... OK 
-+ Check lw-align-01               ... OK 
-+ Check or-01                     ... OK 
-+ Check ori-01                    ... OK 
-+ Check sb-align-01               ... OK 
-+ Check sh-align-01               ... OK 
-+ Check sll-01                    ... OK 
-+ Check slli-01                   ... OK 
-+ Check slt-01                    ... OK 
-+ Check slti-01                   ... OK 
-+ Check sltiu-01                  ... OK 
-+ Check sltu-01                   ... OK 
-+ Check sra-01                    ... OK 
-+ Check srai-01                   ... OK 
-+ Check srl-01                    ... OK 
-+ Check srli-01                   ... OK 
-+ Check sub-01                    ... OK 
-+ Check sw-align-01               ... OK 
-+ Check xor-01                    ... OK 
-+ Check xori-01                   ... OK 
+## Running the tests
 
+The scripts use the `riscv-none-elf-` toolchain by default (xPack GCC, with newlib). Set `RISCV_PREFIX` to use
+another toolchain, and `PROFILE=linux` for the `linux` profile.
 
-#### C Extension
-+ Check cadd-01                   ... OK 
-+ Check caddi-01                  ... OK 
-+ Check caddi16sp-01              ... OK 
-+ Check caddi4spn-01              ... OK 
-+ Check cand-01                   ... OK 
-+ Check candi-01                  ... OK 
-+ Check cbeqz-01                  ... OK 
-+ Check cbnez-01                  ... OK 
-+ Check cebreak-01                ... OK 
-+ Check cj-01                     ... OK 
-+ Check cjal-01                   ... OK 
-+ Check cjalr-01                  ... OK 
-+ Check cjr-01                    ... OK 
-+ Check cli-01                    ... OK 
-+ Check clui-01                   ... OK 
-+ Check clw-01                    ... OK 
-+ Check clwsp-01                  ... OK 
-+ Check cmv-01                    ... OK 
-+ Check cnop-01                   ... OK 
-+ Check cor-01                    ... OK 
-+ Check cslli-01                  ... OK 
-+ Check csrai-01                  ... OK 
-+ Check csrli-01                  ... OK 
-+ Check csub-01                   ... OK 
-+ Check csw-01                    ... OK 
-+ Check cswsp-01                  ... OK 
-+ Check cxor-01                   ... OK 
+```sh
+# riscv-tests
+git clone https://github.com/riscv-software-src/riscv-tests.git && git -C riscv-tests submodule update --init env
+ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64
+PROFILE=linux VM_SUITES="ui um ua uc" ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 ui um ua uc mi si
 
-#### M Extension
-+ Check div-01                    ... OK 
-+ Check divu-01                   ... OK 
-+ Check mul-01                    ... OK 
-+ Check mulh-01                   ... OK 
-+ Check mulhsu-01                 ... OK 
-+ Check mulhu-01                  ... OK 
-+ Check rem-01                    ... OK 
-+ Check remu-01                   ... OK 
+# riscv-arch-test
+git clone https://github.com/riscv-non-isa/riscv-arch-test.git
+ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test 32
 
-#### Privilage
-+ Check ebreak                    ... OK 
-+ Check ecall                     ... OK 
-+ Check misalign1-jalr-01         ... OK 
-+ Check misalign2-jalr-01         ... OK 
-+ Check misalign-beq-01           ... OK 
-+ Check misalign-bge-01           ... OK 
-+ Check misalign-bgeu-01          ... OK 
-+ Check misalign-blt-01           ... OK 
-+ Check misalign-bltu-01          ... OK 
-+ Check misalign-bne-01           ... OK 
-+ Check misalign-jal-01           ... OK 
-+ Check misalign-lh-01            ... FAIL 
-+ Check misalign-lhu-01           ... FAIL 
-+ Check misalign-lw-01            ... FAIL 
-+ Check misalign-sh-01            ... FAIL 
-+ Check misalign-sw-01            ... FAIL 
+# Loader, UART and example programs
+ci/run-loader-tests.sh build/RISCV_TLM
+ci/run-uart-tests.sh build/RISCV_TLM
+ci/run-smoke-tests.sh build/RISCV_TLM
 
-### Zifencei Extension
-+ Check Fencei                    ... OK 
+# Linux (see the README, section "Linux")
+ci/linux/build.sh build/linux
+ci/linux/boot-test.sh build/RISCV_TLM build/linux
+```
 
+Each script prints one line per test, and a summary. It ends with an error on a new failure, and also when a test in a
+known-failure list passes: remove that test from the list in the same change.
+
+`ci/run-arch-test.sh` uses the riscv-arch-test target in `doc/riscv-arch-test/RISCV_TLM` (link script, `model_test.h`
+and the `Makefile.include` of each device).

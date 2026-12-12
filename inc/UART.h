@@ -34,6 +34,9 @@ namespace riscv_tlm::peripherals {
         tlm_utils::simple_target_socket<UART> socket;
 
         /**
+         * @brief Constructor
+         * @param name Module name
+         * @param base first address of the UART registers
          * @param enabled false: the UART is not used (no stdin polling, no terminal change)
          */
         UART(sc_core::sc_module_name const &name, std::uint64_t base, bool enabled);

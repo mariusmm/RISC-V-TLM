@@ -105,21 +105,15 @@ namespace riscv_tlm {
         }
 
         /**
-         * @brief True when the program wrote to the tohost address
-         */
-        /**
          * @brief Address map
          * @param ram_base first address of the main memory
          * @param ram_size main memory size in bytes
-         * @param legacy_tohost true: any access at or above TO_HOST_ADDRESS stops the
-         *        simulation (embedded profile)
+         * @param legacy embedded map: legacy Timer, and any access at or above
+         *        TO_HOST_ADDRESS (0x90000000) stops the simulation; otherwise (linux) the
+         *        CLINT, the PLIC, the UART and the test device
          *
          * Accesses outside the main memory and the devices get TLM_ADDRESS_ERROR_RESPONSE,
          * which the CPU turns into an access fault.
-         */
-        /**
-         * @param legacy embedded map: legacy Timer and "0x90000000 and above ends the run";
-         *        otherwise (linux) the CLINT, the PLIC and the UART
          */
         void setMemoryMap(std::uint64_t ram_base, std::uint64_t ram_size, bool legacy) {
             ram_start = ram_base;
@@ -127,6 +121,9 @@ namespace riscv_tlm {
             legacy_map = legacy;
         }
 
+        /**
+         * @brief True when the program wrote to the tohost address
+         */
         bool toHostWritten() const { return tohost_written; }
 
         /* linux profile: the test device was written (power off, failure or reboot) */

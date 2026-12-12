@@ -36,6 +36,7 @@ namespace riscv_tlm::peripherals {
         /**
         * @brief Constructor
         * @param name Module name
+        * @param console true: print to stdout instead of an xterm (also when DISPLAY is not set)
         */
         explicit Trace(sc_core::sc_module_name const &name, bool console = false);
 

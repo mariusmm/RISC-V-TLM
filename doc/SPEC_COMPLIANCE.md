@@ -1,119 +1,133 @@
-# RISC-V-TLM: Compliance with Official RISC-V Specifications
+# RISC-V-TLM: compliance with the RISC-V specifications
 
-This document summarizes how the RISC-V-TLM simulator aligns with the official RISC-V specifications (Unprivileged ISA, Privileged Architecture, and related extensions). It is based on a review of the codebase and the stated scope **RV32IMAC** and **RV64IMAC**.
-
----
-
-## 1. Project Scope
-
-- **RISC-V-TLM** is a **TLM-2 / SystemC** instruction-level simulator (not RTL).
-- **Claimed ISA:** RV32IMAC and RV64IMAC (see README).
-- **Actually implemented:** Base I (RV32/RV64), Zicsr (CSR instructions), Zifencei (FENCE.I), M, A, and C (integer/address parts only). URET, SRET (SSTATUS restore), and misaligned load/store traps are implemented. No F/D.
-
-So the project implements a **usable RV32/RV64 integer + M + A + C (+ Zicsr) CPU model**, but it does **not** implement every optional RISC-V extension or every detail of the privileged specification.
+This document says what the simulator implements, how it differs from the RISC-V specifications, and how this is tested.
+It describes `master` as of December 2026. The reference is *The RISC-V Instruction Set Manual*: Volume I
+(unprivileged) and Volume II (privileged), ratified versions.
 
 ---
 
-## 2. What Is Implemented and Aligned with the Specs
+## 1. Profiles
 
-### 2.1 Base Integer (RV32I / RV64I)
+The simulator has two profiles, selected with `-P`:
 
-All base integer instructions and encodings are present in `BASE_ISA.h` / `BASE_ISA.cpp`:
+| | `embedded` (default) | `linux` |
+| --- | --- | --- |
+| Use | bare-metal programs, RTOS (FreeRTOS), tests | OpenSBI and Linux |
+| ISA | RV32IMAC / RV64IMAC + Zicsr + Zifencei | the same |
+| Privilege modes | M only | M, S, U |
+| Address translation | none | Sv32 (RV32), Sv39 (RV64) |
+| Main memory | 16 MiB at 0x00000000 | 128 MiB at 0x80000000 |
+| Devices | Trace, legacy Timer | CLINT, PLIC, NS16550A UART, test device (power off) |
+| End of simulation | `ECALL`, `EBREAK`, an access at or above 0x90000000, or `tohost` | power off (test device), `tohost` |
+| `time` CSR | nanoseconds | 10 MHz (the CLINT `mtime`) |
 
-- **AUIPC, LUI, JAL, JALR** and all **branch** (BEQ, BNE, BLT, BGE, BLTU, BGEU) and **load/store** (LB, LH, LW, LBU, LHU, SB, SH, SW).
-- **Immediate ALU:** ADDI, SLTI, SLTIU, XORI, ORI, ANDI, SLLI, SRLI, SRAI.
-- **Register ALU:** ADD, SUB, SLL, SLT, SLTU, XOR, SRL, SRA, OR, AND.
-- **FENCE, ECALL, EBREAK.**
-
-RV64 adds LWU, LD, SD and the *W* variants (ADDIW, SLLIW, SRLIW, SRAIW, ADDW, SUBW, SLLW, SRLW, SRAW). Immediates and shift amounts (including RV64 shamt) are handled according to the spec.
-
-### 2.2 Zicsr (CSR Instructions)
-
-CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI are implemented. CSR semantics (e.g. not writing the CSR when rd=0 for CSRRS/CSRRC) match the spec. The return value of `Exec_CSRRS` when rd=0 is misleading but does not affect PC advancement.
-
-### 2.3 M Extension
-
-In `M_extension.h` / `M_extension.cpp`: MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU; for RV64: MULW, DIVW, DIVUW, REMW, REMUW. Behaviour matches the Unprivileged M extension.
-
-### 2.4 A Extension
-
-In `A_extension.h` / `A_extension.cpp`: LR, SC, AMOSWAP, AMOADD, AMOXOR, AMOAND, AMOOR, AMOMIN, AMOMAX, AMOMINU, AMOMAXU. Opcodes and behaviour align with the A extension.
-
-### 2.5 C Extension (Integer Part)
-
-In `C_extension.h` / `C_extension.cpp`: Integer/address compressed instructions (e.g. C.ADDI4SPN, C.LW, C.SW, C.LD, C.SD, C.ADDI, C.LI, C.LUI, C.JALR, C.JR, C.MV, C.ADD, C.EBREAK, etc.) are implemented. C opcodes that require F/D (e.g. C.FLD, C.FSD) are decoded; without F/D they are not executed as float ops and are treated as illegal, which is correct for an IMAC profile.
-
-### 2.6 Privileged (M-Mode)
-
-Machine CSRs used: MSTATUS, MISA, MIE, MIP, MTVEC, MEPC, MCAUSE, MTVAL, MSCRATCH. **MRET** restores PC from MEPC and updates MSTATUS (MPIE→MIE, MPP) per spec. Timer interrupt handling (MTIP, MSIP, MEIP, MIE masking, MEPC/MCAUSE/MTVAL, MTVEC direct/vectored) is implemented. This matches the intended M-mode-only usage.
-
-### 2.7 Registers and MISA
-
-Register file and PC; MISA is set for I, M, A, C and correct MXL (RV32 vs RV64) in `Registers.cpp`. No F/D in MISA.
-
-### 2.8 Testing
-
-`doc/passed_tests.md` and the riscv-arch-test setup show many I, M, and C tests passing. The README states that “riscv-test almost complete” and “riscv-compliance” have been run.
-
-**Conclusion for this section:** For **RV32IMAC / RV64IMAC + Zicsr** and **M-mode**, the implementation is largely **compliant** with the relevant official Unprivileged and Privileged (M-mode) behaviour that the code targets.
+`misa` reports `I`, `M`, `A` and `C`, plus `S` and `U` in the `linux` profile. `MXL` is 1 on RV32 and 2 on RV64.
+The `linux` profile generates a device tree that describes this platform. The ISA string is
+`rv64imac_zicsr_zifencei` or `rv32imac_zicsr_zifencei`.
 
 ---
 
-## 3. Gaps and Deviations (addressed)
+## 2. Unprivileged ISA
 
-### 3.1 Zifencei (FENCE.I) — FIXED
-
-FENCE.I is implemented: decode (funct3=001 in FENCE opcode), Exec_FENCE_I() (no-op in TLM), and exec_instruction case. Zifencei arch-tests can be run.
-
-### 3.2 URET — FIXED
-
-URET is implemented: CSR_UEPC and CSR_USTATUS (with USTATUS_UIE/UPIE) are initialized; Exec_URET() sets PC from UEPC and restores USTATUS (UIE=UPIE, UPIE=1); case OP_URET in exec_instruction.
-
-### 3.3 SRET — FIXED
-
-SRET now restores SSTATUS: SIE=SPIE, SPIE=1, SPP=0 in addition to PC=SEPC. S-mode is still not executed; CSR state is consistent for compatibility.
-
-### 3.4 RaiseException (mstatus) — FIXED
-
-RaiseException() now updates MSTATUS per Privileged Spec on trap: MPIE=MIE, MIE=0, MPP=current privilege (M-mode). Exception cause is no longer written into mstatus; MCAUSE is set separately.
-
-### 3.5 Misaligned Access — IMPLEMENTED
-
-Misaligned load/store now raise traps: LOAD_ADDR_MISALIGN (cause 4) and STORE_AMO_ADDR_MISALIGN (cause 6). MTVAL is set to the faulting address. Alignment checks are applied in BASE_ISA for LH, LW, LHU, LWU, LD and SH, SW, SD.
-
-### 3.6 F/D and Other Extensions
-
-**F/D** are not implemented (and not claimed). `F_extension.cpp` exists but is not wired into the CPU. C.FLD/C.FSD etc. are decoded in the C extension but not executed as float; without F they would be illegal, which is consistent with IMAC.
-
-Other optional or unratified extensions (B, K, V, Zbb, etc.) are not implemented. The core is strictly **I + M + A + C + Zicsr** (plus partial privileged).
+| Extension | Status |
+| --- | --- |
+| RV32I / RV64I | Implemented. `FENCE` is a no-op (one hart, in-order memory). |
+| M | Implemented, including the division corner cases (by zero, `INT_MIN / -1`, `DIVW`/`REMW` overflow). |
+| A | Implemented: `LR`/`SC` and the AMOs, 32-bit and 64-bit (`.D` on RV64). `aq`/`rl` are accepted (one hart). Misaligned AMOs raise an address-misaligned exception. |
+| C | Implemented (integer part). The floating-point forms (`C.FLD`, `C.FSD`, ...) are illegal instructions. |
+| Zicsr | Implemented. `CSRRS`/`CSRRC` with `rs1 = x0` (or a zero immediate) do not write the CSR. On `mip`/`sip`, the set and clear forms modify only the software-writable bits. |
+| Zifencei | Implemented (`FENCE.I` is a no-op: there is no instruction cache). |
+| Zicntr | `cycle`, `time`, `instret` (and the `h` halves on RV32). |
+| F, D, Q, V, B, K, ... | Not implemented. The source files for F exist (`F_extension`) but are not used. |
 
 ---
 
-## 4. Summary Table
+## 3. Privileged architecture
 
-| Area                 | Status vs official specs        |
-|----------------------|----------------------------------|
-| RV32I / RV64I        | Implemented and aligned          |
-| Zicsr                | Implemented and aligned          |
-| M extension          | Implemented and aligned          |
-| A extension          | Implemented and aligned          |
-| C (integer)          | Implemented and aligned          |
-| Zifencei             | Implemented (FENCE.I)            |
-| Privileged M-mode    | Aligned; RaiseException mstatus fixed |
-| URET                 | Implemented                      |
-| SRET                 | SSTATUS restore implemented      |
-| Misaligned trap      | Implemented (LOAD/STORE_AMO_ADDR_MISALIGN) |
-| F/D, B, K, V, etc.   | Not implemented                  |
+### 3.1 Modes, traps and interrupts
+- M-mode in both profiles. S-mode and U-mode in the `linux` profile.
+- Trap entry and return follow the specification: `MRET`, `SRET`, `mstatus` (`MIE`/`MPIE`/`MPP`, `SIE`/`SPIE`/`SPP`),
+  `mepc`/`sepc`, `mcause`/`scause`, `mtval`/`stval`, and `mtvec`/`stvec` in direct and vectored modes.
+- Delegation with `medeleg` and `mideleg`. `sstatus`, `sie` and `sip` are views of the machine registers.
+- Interrupt priority: MEI, MSI, MTI, SEI, SSI, STI. An interrupt is taken between instructions.
+- `mip`: `MTIP` and `MSIP` come from the CLINT, `MEIP` and `SEIP` from the PLIC, as levels. `SSIP` and `STIP` are
+  written by software, and `SEIP` too, ORed with the PLIC line.
+- `WFI`: stops fetching until an interrupt is pending and enabled in `mie`, whatever the global enable bits are. With
+  `mie = 0` it is a no-op. In the `linux` profile the idle time runs at the host's pace.
+- `mstatus.TW`, `TVM` and `TSR` are implemented, and so are `MPRV`, `SUM` and `MXR`. `FS`/`XS` are read-only zero
+  (no F).
+- `URET` is an illegal instruction: the N extension was removed from the specification.
+- `ECALL` raises the environment call from the current mode. In the `embedded` profile it also prints the register
+  state.
+
+### 3.2 CSR access
+- Accessing a CSR that is not implemented raises an illegal-instruction exception. So does accessing a CSR above the
+  current mode, or writing a read-only CSR.
+- The counters are also checked against `mcounteren` and `scounteren`, and `satp` against `mstatus.TVM`.
+- Fields are WARL: an illegal value keeps the field legal.
+- `mhpmcounter3`–`31` and `mhpmevent3`–`31` read as zero.
+- PMP: `pmpcfg*` and `pmpaddr*` can be read and written, but **the checks are not modelled**. Every access is allowed,
+  as with PMP disabled in M-mode.
+
+### 3.3 Virtual memory
+- Sv32 (RV32) and Sv39 (RV64), with megapages and gigapages.
+- The `A` and `D` bits are set by hardware when a page is accessed or written, which the privileged specification
+  allows.
+- `SFENCE.VMA` flushes every translation, whatever the address and ASID operands.
+- Page faults set `stval`/`mtval` to the faulting virtual address. A 32-bit instruction that crosses a page boundary is
+  translated page by page.
+- Accesses to addresses where nothing answers raise access faults.
 
 ---
 
-## 5. Conclusions
+## 4. Platform (`linux` profile)
 
-1. The project **implements a working RV32/RV64 CPU** for the **IMAC + Zicsr + Zifencei** profile with **M-mode**, URET, SRET (SSTATUS), correct trap mstatus handling, and misaligned load/store traps.
-2. For the **declared scope (RV32IMAC / RV64IMAC + Zicsr)**, the implementation is **compliant**; the previously identified gaps (Zifencei, URET, SRET, RaiseException, misaligned traps) have been addressed.
+| Address | Device | Notes |
+| --- | --- | --- |
+| 0x00100000 | Test device | `sifive,test0` and `syscon`, as on QEMU `virt`: 0x5555 powers off (exit code 0), 0x3333 fails (exit code 1), 0x7777 resets (ends the simulation) |
+| 0x02000000 | CLINT | `msip`, `mtimecmp`, `mtime` at 10 MHz (ACLINT-compatible) |
+| 0x0C000000 | PLIC | 31 sources, priorities 0–7; context 0 = M-mode, context 1 = S-mode; level gateways |
+| 0x10000000 | UART | NS16550A, 8-bit registers, 16-byte receive FIFO, loopback; console on stdin/stdout; PLIC source 10 |
+| 0x80000000 | Memory | 128 MiB by default (`-m`) |
 
-3. S-mode execution is not implemented; only CSR semantics for SRET and SSTATUS are maintained. F/D and other extensions remain out of scope.
+Every memory access is decoded by address range. An address with nothing on it gets a TLM address error, which the
+CPU turns into an access fault.
 
 ---
 
-*Document generated from codebase review. Last updated: February 2025. Compliance fixes applied on branch feature/full-spec-compliance.*
+## 5. Known deviations
+
+These are the tests that fail today. They are listed in `ci/riscv-tests/xfail-*.txt` and `ci/arch-test/xfail-*.txt`,
+and CI fails if one of them starts to pass without being removed from the list.
+
+| Deviation | Profiles | Tests |
+| --- | --- | --- |
+| Misaligned loads and stores raise address-misaligned exceptions. The specification allows this, but the tests expect hardware support or emulation. | both | `rv*ui-p-ma_data`, `rv*ui-v-ma_data`, arch-test `misalign-l*`/`misalign-s*` |
+| No trigger module (`tselect`, `tdata1`–`3`) | both | `rv*mi-p-breakpoint` |
+| On RV32, a write to `minstret`/`minstreth` and their overflow are not modelled as the test expects | both | `rv32mi-p-instret_overflow` |
+| `EBREAK` and `C.EBREAK` stop the simulation instead of only trapping (bare-metal convention) | `embedded` | `rv*mi-p-sbreak`, arch-test `ebreak`, `cebreak-01` |
+| An illegal shift amount stops the simulation | `embedded`, RV32 | `rv32mi-p-shamt` |
+| `EBREAK` on RV32 does not match the arch-test reference signature | `linux`, RV32 | arch-test `ebreak`, `cebreak-01` |
+| PMP checks are not modelled | both | (no failing test) |
+| No F/D: Linux user space must be built for `rv64imac`/`lp64` (soft float) | `linux` | (no failing test) |
+
+The `embedded` profile keeps the stop-on-`EBREAK` and stop-on-unknown-instruction behaviour on purpose: bare-metal
+programs and debuggers rely on it. In the `linux` profile, `EBREAK` raises a breakpoint exception, and an unknown
+instruction raises an illegal-instruction exception.
+
+---
+
+## 6. Verification
+
+Every pull request runs `.github/workflows/ci.yml`. The test scripts are in `ci/`, and `doc/passed_tests.md` has the
+current results.
+
+| Suite | What it checks |
+| --- | --- |
+| riscv-tests (`ci/run-riscv-tests.sh`) | `ui`, `um`, `ua`, `uc`, `mi` on RV32 and RV64, in both profiles. In the `linux` profile also `si` and the virtual-memory (`v`) variants. |
+| Local tests (`ci/riscv-tests/local/`) | privilege modes, delegation, CSR access, MMU, access faults, CLINT (and `WFI`), PLIC, UART, the `mip` read-modify-write |
+| riscv-arch-test (`ci/run-arch-test.sh`) | I, M, C, Zifencei, privilege, compared with the reference signatures |
+| Loader and UART tests | ELF and raw loading, boot registers, the generated device tree (checked with `dtc`), UART echo with and without interrupts |
+| Example programs (`ci/run-smoke-tests.sh`) | the programs in `tests/`, including FreeRTOS and Dhrystone |
+| Linux (`ci/linux/`) | OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off. Commands are typed at the `/init` shell, and `sleep 2` takes 2 s of simulated time. |
+| Sanitizers | the suites above on an ASan + UBSan build |

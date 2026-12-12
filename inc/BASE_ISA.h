@@ -1724,6 +1724,8 @@ namespace riscv_tlm {
         /**
          * @brief Executes default ISA instruction
          * @param  inst instruction to execute
+         * @param  breakpoint set to true when the instruction is a breakpoint (EBREAK)
+         * @param  code the decoded instruction
          * @return  true if PC is affected by instruction
          */
         bool exec_instruction(Instruction &inst, bool *breakpoint, opCodes code) {

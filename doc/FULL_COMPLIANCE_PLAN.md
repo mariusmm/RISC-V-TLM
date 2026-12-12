@@ -1,5 +1,13 @@
 # Plan: Full RISC-V Spec Compliance Fixes
 
+> **Status: done, kept for history.** This plan was carried out in commit `930dda8` (February 2026). Later work changed some
+> of its decisions:
+> - `URET` is now an illegal instruction: the N extension was removed from the specification.
+> - S-mode and U-mode are now executed (the `linux` profile), with `SRET`, delegation and Sv32/Sv39.
+> - `RaiseException` now traps into M-mode or S-mode, following the delegation registers.
+>
+> For the current state, see `doc/SPEC_COMPLIANCE.md`.
+
 This document describes the changes required to make RISC-V-TLM fully compliant with the declared profile (RV32IMAC/RV64IMAC + Zicsr, M-mode). It is based on the gaps identified in **doc/SPEC_COMPLIANCE.md** (Section 3).
 
 ---

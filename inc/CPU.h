@@ -155,6 +155,7 @@ namespace riscv_tlm {
 
         /**
          * @brief Read 4 bytes of instruction memory at a physical address (DMI when possible)
+         * @param address physical address of the fetch
          * @param vaddr virtual address of the fetch, for the access-fault tval
          * @throws MemoryTrap instruction access fault if nothing answers at the address
          */
@@ -174,8 +175,7 @@ namespace riscv_tlm {
          * @param name Module name
          * @param PC   Program Counter initialize value
          * @param debug To start debugging
-         */
-        /**
+         * @param profile embedded (M-mode only) or linux (M/S/U modes, MMU)
          * @param ram_end first address after the main memory: the stack starts below it
          */
         CPURV32(sc_core::sc_module_name const &name, BaseType PC, bool debug,
@@ -239,8 +239,7 @@ namespace riscv_tlm {
          * @param name Module name
          * @param PC   Program Counter initialize value
          * @param debug To start debugging
-         */
-        /**
+         * @param profile embedded (M-mode only) or linux (M/S/U modes, MMU)
          * @param ram_end first address after the main memory: the stack starts below it
          */
         CPURV64(sc_core::sc_module_name const &name, BaseType PC, bool debug,

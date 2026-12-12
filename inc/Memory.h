@@ -140,6 +140,7 @@ namespace riscv_tlm {
 
         /**
          * @brief Load an ELF file (32 or 64 bits, little endian)
+         * @param filename file name, for the messages
          * @param data the whole file
          */
         void readElfFile(const std::string &filename, const std::vector<std::uint8_t> &data);
