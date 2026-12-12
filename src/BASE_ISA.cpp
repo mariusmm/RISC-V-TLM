@@ -103,10 +103,10 @@ namespace riscv_tlm {
         calc = static_cast<unsigned_T>(this->regs->getValue(rs1)) << shift;
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SLLI: x{:d} << {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SLLI: x{:d} << {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -126,10 +126,10 @@ namespace riscv_tlm {
         calc = static_cast<unsigned_T>(this->regs->getValue(rs1)) >> shift;
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SRLI: x{:d} >> {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SRLI: x{:d} >> {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -149,10 +149,10 @@ namespace riscv_tlm {
         calc = static_cast<signed_T>(this->regs->getValue(rs1)) >> shift;
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SRAI: x{:d} >> {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SRAI: x{:d} >> {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -172,10 +172,10 @@ namespace riscv_tlm {
 
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SRL: x{:d} >> {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SRL: x{:d} >> {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -194,10 +194,10 @@ namespace riscv_tlm {
         calc = static_cast<signed_T>(this->regs->getValue(rs1)) >> shift;
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SRA: x{:d} >> {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SRA: x{:d} >> {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -217,10 +217,10 @@ namespace riscv_tlm {
         calc = this->regs->getValue(rs1) << shift;
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SLL: x{:d} << x{:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SLL: x{:d} << x{:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -320,10 +320,10 @@ namespace riscv_tlm {
 
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SLLI: x{:d} << {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SLLI: x{:d} << {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -343,10 +343,10 @@ namespace riscv_tlm {
         calc = static_cast<unsigned_T>(this->regs->getValue(rs1)) >> shift;
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SRLI: x{:d} >> {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SRLI: x{:d} >> {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -366,10 +366,10 @@ namespace riscv_tlm {
         calc = static_cast<signed_T>(static_cast<signed_T>(this->regs->getValue(rs1)) >> shift);
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SRAI: x{:d} >> {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SRAI: x{:d} >> {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -389,10 +389,10 @@ namespace riscv_tlm {
 
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SRL: x{:d} >> {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SRL: x{:d} >> {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -411,10 +411,10 @@ namespace riscv_tlm {
         calc = static_cast<signed_T>(this->regs->getValue(rs1)) >> shift;
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SRA: x{:d} >> {:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SRA: x{:d} >> {:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }
@@ -434,10 +434,10 @@ namespace riscv_tlm {
         calc = this->regs->getValue(rs1) << shift;
         this->regs->setValue(rd, calc);
 
-        this->logger->debug("{} ns. PC: 0x{:x}. SLL: x{:d} << x{:d} -> x{:d}(0x{:x})",
-                            sc_core::sc_time_stamp().value(),
-                            this->regs->getPC(),
-                            rs1, shift, rd, calc);
+        RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SLL: x{:d} << x{:d} -> x{:d}(0x{:x})",
+                                      sc_core::sc_time_stamp().value(),
+                                      this->regs->getPC(),
+                                      rs1, shift, rd, calc);
 
         return true;
     }

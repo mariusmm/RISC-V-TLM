@@ -594,8 +594,8 @@ namespace riscv_tlm {
             /* PC <- rs1 with bit 0 cleared (XLEN-wide) */
             auto new_pc = static_cast<unsigned_T>(this->regs->getValue(rs1)) & ~static_cast<unsigned_T>(1);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.JR: PC <- 0x{:x}. x{:d}(0x{:x})", sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(), new_pc, rs1, this->regs->getValue(rs1));
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.JR: PC <- 0x{:x}. x{:d}(0x{:x})", sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(), new_pc, rs1, this->regs->getValue(rs1));
 
             this->regs->setPC(new_pc);
 
@@ -612,9 +612,9 @@ namespace riscv_tlm {
             calc = this->regs->getValue(rs2);
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.MV: x{:d}(0x{:x}) -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                rs2, this->regs->getValue(rs2), rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.MV: x{:d}(0x{:x}) -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          rs2, this->regs->getValue(rs2), rd, calc);
 
             return true;
         }
@@ -630,10 +630,10 @@ namespace riscv_tlm {
             calc = this->regs->getValue(rs1) + this->regs->getValue(rs2);
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.ADD: x{:d} + x{} -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.ADD: x{:d} + x{} -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, calc);
 
             return true;
         }
@@ -658,9 +658,9 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, data);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.LWSP: x{:d} + {:d}(@0x{:x}) -> x{:d}({:x})",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                rs1, imm, mem_addr, rd, data);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.LWSP: x{:d} + {:d}(@0x{:x}) -> x{:d}({:x})",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          rs1, imm, mem_addr, rd, data);
 
             return true;
         }
@@ -682,9 +682,9 @@ namespace riscv_tlm {
             calc = static_cast<signed_T>(this->regs->getValue(rs1)) + imm;
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.ADDI4SN: x{:d} + (0x{:x}) + {:d} -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                rs1, this->regs->getValue(rs1), imm, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.ADDI4SN: x{:d} + (0x{:x}) + {:d} -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          rs1, this->regs->getValue(rs1), imm, rd, calc);
 
             return true;
         }
@@ -703,18 +703,18 @@ namespace riscv_tlm {
                 calc = this->regs->getValue(rs1) + imm;
                 this->regs->setValue(rd, calc);
 
-                this->logger->debug("{} ns. PC: 0x{:x}. C.ADDI16SP: x{:d} + {:d} -> x{:d} (0x{:x})",
-                                    sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                    rs1, imm, rd, calc);
+                RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.ADDI16SP: x{:d} + {:d} -> x{:d} (0x{:x})",
+                                              sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                              rs1, imm, rd, calc);
             } else {
                 /* C.LUI OPCODE */
                 rd = this->get_rd();
                 imm = get_imm_LUI();
                 this->regs->setValue(rd, imm);
 
-                this->logger->debug("{} ns. PC: 0x{:x}. C.LUI: x{:d} <- 0x{:x}", sc_core::sc_time_stamp().value(),
-                                    this->regs->getPC(),
-                                    rd, imm);
+                RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.LUI: x{:d} <- 0x{:x}", sc_core::sc_time_stamp().value(),
+                                              this->regs->getPC(),
+                                              rd, imm);
             }
 
             return true;
@@ -736,9 +736,9 @@ namespace riscv_tlm {
             this->mem_intf->writeDataMem(mem_addr, data, 4);
             this->perf->dataMemoryWrite();
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SWSP: x{:d}(0x{:x}) -> x{:d} + {} (@0x{:x})",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                rs2, data, rs1, imm, mem_addr);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SWSP: x{:d}(0x{:x}) -> x{:d} + {} (@0x{:x})",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          rs2, data, rs1, imm, mem_addr);
 
             return true;
         }
@@ -760,9 +760,9 @@ namespace riscv_tlm {
                 new_pc = static_cast<unsigned_T>(this->regs->getPC());
             }
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.BEQZ: x{:d}(0x{:x}) == 0? -> PC (0xx{:d})",
-                                sc_core::sc_time_stamp().value(), old_pc,
-                                rs1, val1, new_pc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.BEQZ: x{:d}(0x{:x}) == 0? -> PC (0xx{:d})",
+                                          sc_core::sc_time_stamp().value(), old_pc,
+                                          rs1, val1, new_pc);
 
             return true;
         }
@@ -784,9 +784,9 @@ namespace riscv_tlm {
                 new_pc = static_cast<unsigned_T>(this->regs->getPC());
             }
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.BNEZ: x{:d}(0x{:x}) != 0? -> PC (0x{:x})",
-                                sc_core::sc_time_stamp().value(), old_pc,
-                                rs1, val1, new_pc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.BNEZ: x{:d}(0x{:x}) != 0? -> PC (0x{:x})",
+                                          sc_core::sc_time_stamp().value(), old_pc,
+                                          rs1, val1, new_pc);
 
             return true;
         }
@@ -803,9 +803,9 @@ namespace riscv_tlm {
 
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.LI: x{:d} ({:d}) + {:d} -> x{:d}(0x{:x}) ",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                rs1, this->regs->getValue(rs1), imm, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.LI: x{:d} ({:d}) + {:d} -> x{:d}(0x{:x}) ",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          rs1, this->regs->getValue(rs1), imm, rd, calc);
 
             return true;
         }
@@ -824,9 +824,9 @@ namespace riscv_tlm {
             calc = static_cast<unsigned_T>(this->regs->getValue(rs1)) >> shift;
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SRLI: x{:d} >> {} -> x{:d}", sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, shift, rd);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SRLI: x{:d} >> {} -> x{:d}", sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, shift, rd);
 
             return true;
         }
@@ -845,10 +845,10 @@ namespace riscv_tlm {
             calc = static_cast<signed_T>(this->regs->getValue(rs1)) >> shift;
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SRAI: x{:d} >> {} -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, shift, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SRAI: x{:d} >> {} -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, shift, rd, calc);
 
             return true;
         }
@@ -865,10 +865,10 @@ namespace riscv_tlm {
             calc = this->regs->getValue(rs1) << shift;
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SLLI: x{:d} << {} -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, shift, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SLLI: x{:d} << {} -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, shift, rd, calc);
 
             return true;
         }
@@ -885,10 +885,10 @@ namespace riscv_tlm {
             calc = this->regs->getValue(rs1) & imm;
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. ANDI: x{:d} C.AND 0x{:x} -> x{:d}",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, imm, rd);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. ANDI: x{:d} C.AND 0x{:x} -> x{:d}",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, imm, rd);
 
             return true;
         }
@@ -904,10 +904,10 @@ namespace riscv_tlm {
             calc = this->regs->getValue(rs1) - this->regs->getValue(rs2);
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SUB: x{:d} - x{:d} -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SUB: x{:d} - x{:d} -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, calc);
 
             return true;
         }
@@ -923,10 +923,10 @@ namespace riscv_tlm {
             calc =  static_cast<std::int32_t>((this->regs->getValue(rs1) - this->regs->getValue(rs2)) & 0xFFFFFFFF);
             this->regs->setValue(rd, static_cast<std::int32_t>(calc));
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SUBW: x{:d} - x{:d} -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SUBW: x{:d} - x{:d} -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, calc);
 
             return true;
         }
@@ -942,10 +942,10 @@ namespace riscv_tlm {
             calc = static_cast<std::int32_t>((this->regs->getValue(rs1) + this->regs->getValue(rs2)) & 0xFFFFFFFF);
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.ADDW: x{:d} + x{} -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.ADDW: x{:d} + x{} -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd, calc);
 
             return true;
         }
@@ -963,10 +963,10 @@ namespace riscv_tlm {
             mem_addr = imm + this->regs->getValue(rs1);
             data = this->regs->getValue(rs2);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SDSP: 0x{:x} -> x{:d} + 0x{:x}(@0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs2, rs1, imm, mem_addr);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SDSP: 0x{:x} -> x{:d} + 0x{:x}(@0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs2, rs1, imm, mem_addr);
 
             this->mem_intf->writeDataMem(mem_addr, data & 0xFFFFFFFF, 4);
             this->mem_intf->writeDataMem(mem_addr + 4, data >> 32, 4);
@@ -986,9 +986,9 @@ namespace riscv_tlm {
             calc = this->regs->getValue(rs1) ^ this->regs->getValue(rs2);
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.XOR: x{:d} XOR x{:d} -> x{:d}", sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.XOR: x{:d} XOR x{:d} -> x{:d}", sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd);
 
             return true;
         }
@@ -1004,9 +1004,9 @@ namespace riscv_tlm {
             calc = this->regs->getValue(rs1) | this->regs->getValue(rs2);
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.OR: x{:d} OR x{:d} -> x{:d}", sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.OR: x{:d} OR x{:d} -> x{:d}", sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd);
 
             return true;
         }
@@ -1022,9 +1022,9 @@ namespace riscv_tlm {
             calc = this->regs->getValue(rs1) & this->regs->getValue(rs2);
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.AND: x{:d} AND x{:d} -> x{:d}", sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, rs2, rd);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.AND: x{:d} AND x{:d} -> x{:d}", sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, rs2, rd);
 
             return true;
         }
@@ -1041,9 +1041,9 @@ namespace riscv_tlm {
             calc = this->regs->getValue(rs1) + imm;
             this->regs->setValue(rd, calc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.ADDI: x{:d} + {} -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(), rs1, imm, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.ADDI: x{:d} + {} -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(), rs1, imm, rd, calc);
 
             return true;
         }
@@ -1063,9 +1063,9 @@ namespace riscv_tlm {
             calc = static_cast<std::int32_t>(aux);
 
             this->regs->setValue(rd, calc);
-            this->logger->debug("{} ns. PC: 0x{:x}. C.ADDIW: x{:d} + {} -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(), rs1, imm, rd, calc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.ADDIW: x{:d} + {} -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(), rs1, imm, rd, calc);
 
             return true;
         }
@@ -1080,10 +1080,10 @@ namespace riscv_tlm {
             this->regs->setValue(rd, old_pc + 2);
             this->regs->setPC(new_pc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.JALR: x{:d} <- 0x{:x} PC <- 0x{:x}",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rd, old_pc + 2, new_pc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.JALR: x{:d} <- 0x{:x} PC <- 0x{:x}",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rd, old_pc + 2, new_pc);
 
             return true;
         }
@@ -1104,9 +1104,9 @@ namespace riscv_tlm {
             this->perf->dataMemoryRead();
             this->regs->setValue(rd, data);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.LW: x{:d}(0x{:x}) + {:d} (@0x{:x}) -> {:d} (0x{:x})",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                rs1, this->regs->getValue(rs1), imm, mem_addr, rd, data);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.LW: x{:d}(0x{:x}) + {:d} (@0x{:x}) -> {:d} (0x{:x})",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          rs1, this->regs->getValue(rs1), imm, mem_addr, rd, data);
 
             return true;
         }
@@ -1129,10 +1129,10 @@ namespace riscv_tlm {
             this->perf->dataMemoryRead();
             this->regs->setValue(rd, data);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.LD: 0x{:x} + x{:d} (0x{:x}) -> x{:d}(0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, imm, mem_addr, rd, data);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.LD: 0x{:x} + x{:d} (0x{:x}) -> x{:d}(0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs1, imm, mem_addr, rd, data);
 
             return true;
         }
@@ -1150,10 +1150,10 @@ namespace riscv_tlm {
             mem_addr = imm + this->regs->getValue(rs1);
             data = this->regs->getValue(rs2);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SD: 0x{:x} -> x{:d} + 0x{:x}(@0x{:x})",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs2, rs1, imm, mem_addr);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SD: 0x{:x} -> x{:d} + 0x{:x}(@0x{:x})",
+                                          sc_core::sc_time_stamp().value(),
+                                          this->regs->getPC(),
+                                          rs2, rs1, imm, mem_addr);
 
             this->mem_intf->writeDataMem(mem_addr, data & 0xFFFFFFFF, 4);
             this->mem_intf->writeDataMem(mem_addr + 4, data >> 32, 4);
@@ -1178,9 +1178,9 @@ namespace riscv_tlm {
             this->mem_intf->writeDataMem(mem_addr, data, 4);
             this->perf->dataMemoryWrite();
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SW: x{:d}(0x{:x}) -> x{:d} + 0x{:x}(@0x{:x})",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                rs2, data, rs1, imm, mem_addr);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SW: x{:d}(0x{:x}) -> x{:d} + 0x{:x}(@0x{:x})",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          rs2, data, rs1, imm, mem_addr);
 
             return true;
         }
@@ -1207,9 +1207,9 @@ namespace riscv_tlm {
 
             this->perf->dataMemoryWrite();
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.SD: x{:d}(0x{:x}) -> x{:d} + 0x{:x}(@0x{:x})",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                rs2, data, rs1, imm, mem_addr);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SD: x{:d}(0x{:x}) -> x{:d} + 0x{:x}(@0x{:x})",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          rs2, data, rs1, imm, mem_addr);
             return true;
         }
 
@@ -1238,9 +1238,9 @@ namespace riscv_tlm {
             this->perf->dataMemoryRead();
             this->regs->setValue(rd, data);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.LDSP: x{:d}(0x{:x}) -> x{:d} + 0x{:x}(@0x{:x})",
-                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                2, data, rs1, imm, mem_addr);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.LDSP: x{:d}(0x{:x}) -> x{:d} + 0x{:x}(@0x{:x})",
+                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                          2, data, rs1, imm, mem_addr);
             return true;
         }
 
@@ -1260,16 +1260,16 @@ namespace riscv_tlm {
             old_pc = old_pc + 2;
             this->regs->setValue(rd, old_pc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.JAL: x{:d} <- 0x{:x}. PC + 0x{:x} -> PC (0x{:x})",
-                                sc_core::sc_time_stamp().value(), old_pc - 2,
-                                rd, old_pc, mem_addr, new_pc);
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.JAL: x{:d} <- 0x{:x}. PC + 0x{:x} -> PC (0x{:x})",
+                                          sc_core::sc_time_stamp().value(), old_pc - 2,
+                                          rd, old_pc, mem_addr, new_pc);
 
             return true;
         }
 
         bool Exec_C_EBREAK() {
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.EBREAK", sc_core::sc_time_stamp().value(), this->regs->getPC());
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.EBREAK", sc_core::sc_time_stamp().value(), this->regs->getPC());
             if (!this->regs->hasSupervisor()) {
                 std::cout << std::endl << "C.EBRAK  Instruction called, dumping information"
                           << std::endl;

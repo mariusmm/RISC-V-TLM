@@ -82,8 +82,8 @@ namespace riscv_tlm {
         if (cause < 0) {
             return false;
         }
-        logger->debug("{} ns. PC: 0x{:x}. Interrupt {}", sc_core::sc_time_stamp().value(),
-                      register_bank->getPC(), cause);
+        RISCV_TLM_DEBUG(logger, "{} ns. PC: 0x{:x}. Interrupt {}", sc_core::sc_time_stamp().value(),
+                                register_bank->getPC(), cause);
         register_bank->takeInterrupt(cause);
         return true;
     }
@@ -105,45 +105,61 @@ namespace riscv_tlm {
             perf->codeMemoryRead();
             inst.setInstr(INSTR);
 
-            base_inst->setInstr(INSTR);
-            auto deco = base_inst->decode();
-
-            if (deco != OP_ERROR) {
-                auto PC_not_affected = base_inst->exec_instruction(inst, &breakpoint, deco);
-                if (PC_not_affected) {
-                    register_bank->incPC();
-                }
-
-            } else {
+            /* Low bits other than 11: a compressed instruction, never a 32-bit one. Decode it
+               first (about half of the instructions in C-extension code) */
+            bool executed = false;
+            if ((INSTR & 0x3) != 0x3) {
                 c_inst->setInstr(INSTR);
                 auto c_deco = c_inst->decode();
-                if (c_deco != OP_C_ERROR ) {
-                    auto PC_not_affected = c_inst->exec_instruction(inst, &breakpoint, c_deco);
-                    if (PC_not_affected) {
+                if (c_deco != OP_C_ERROR) {
+                    if (c_inst->exec_instruction(inst, &breakpoint, c_deco)) {
                         register_bank->incPCby2();
                     }
+                    executed = true;
+                }
+            }
+
+            if (!executed) {
+                base_inst->setInstr(INSTR);
+                auto deco = base_inst->decode();
+
+                if (deco != OP_ERROR) {
+                    auto PC_not_affected = base_inst->exec_instruction(inst, &breakpoint, deco);
+                    if (PC_not_affected) {
+                        register_bank->incPC();
+                    }
+
                 } else {
-                    m_inst->setInstr(INSTR);
-                    auto m_deco = m_inst->decode();
-                    if (m_deco != OP_M_ERROR) {
-                        auto PC_not_affected = m_inst->exec_instruction(inst, m_deco);
+                    c_inst->setInstr(INSTR);
+                    auto c_deco = c_inst->decode();
+                    if (c_deco != OP_C_ERROR ) {
+                        auto PC_not_affected = c_inst->exec_instruction(inst, &breakpoint, c_deco);
                         if (PC_not_affected) {
-                            register_bank->incPC();
+                            register_bank->incPCby2();
                         }
                     } else {
-                        a_inst->setInstr(INSTR);
-                        auto a_deco = a_inst->decode();
-                        if (a_deco != OP_A_ERROR) {
-                            auto PC_not_affected = a_inst->exec_instruction(inst, a_deco);
+                        m_inst->setInstr(INSTR);
+                        auto m_deco = m_inst->decode();
+                        if (m_deco != OP_M_ERROR) {
+                            auto PC_not_affected = m_inst->exec_instruction(inst, m_deco);
                             if (PC_not_affected) {
                                 register_bank->incPC();
                             }
                         } else {
-                            if (!register_bank->hasSupervisor()) {
-                                std::cout << "Extension not implemented yet" << std::endl;
-                                inst.dump();
+                            a_inst->setInstr(INSTR);
+                            auto a_deco = a_inst->decode();
+                            if (a_deco != OP_A_ERROR) {
+                                auto PC_not_affected = a_inst->exec_instruction(inst, a_deco);
+                                if (PC_not_affected) {
+                                    register_bank->incPC();
+                                }
+                            } else {
+                                if (!register_bank->hasSupervisor()) {
+                                    std::cout << "Extension not implemented yet" << std::endl;
+                                    inst.dump();
+                                }
+                                base_inst->NOP();
                             }
-                            base_inst->NOP();
                         }
                     }
                 }
