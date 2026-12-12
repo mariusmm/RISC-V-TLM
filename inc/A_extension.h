@@ -11,7 +11,6 @@
 
 #include "systemc"
 
-#include <unordered_set>
 
 #include "Registers.h"
 #include "MemoryInterface.h"
@@ -126,344 +125,114 @@ namespace riscv_tlm {
         }
 
         bool Exec_A_LR() {
-            std::uint32_t mem_addr = 0;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            if (rs2 != 0) {
-                std::cout << "ILEGAL INSTRUCTION, LR.W: rs2 != 0" << std::endl;
-                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
-
+            unsigned int size;
+            if (!get_width(size)) {
                 return false;
             }
 
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-            this->regs->setValue(rd, static_cast<int32_t>(data));
+            unsigned int rd = this->get_rd();
+            unsigned int rs1 = this->get_rs1();
 
-            TLB_reserve(mem_addr);
+            if (this->get_rs2() != 0) {
+                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
+                return false;
+            }
 
-            this->logger->debug("{} ns. PC: 0x{:x}. A.LR.W: x{:d}(0x{:x}) -> x{:d}(0x{:x}) ",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                rs1, mem_addr, rd, data);
+            std::uint64_t mem_addr = this->regs->getValue(rs1);
+            if ((mem_addr % size) != 0) {
+                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, mem_addr);
+                return false;
+            }
+
+            std::uint64_t data = load(mem_addr, size);
+            this->regs->setValue(rd, sign_extend(data, size));
+
+            reservation_valid = true;
+            reservation_address = mem_addr;
+
+            this->logger->debug("{} ns. PC: 0x{:x}. A.LR.{}: x{:d}(0x{:x}) -> x{:d}(0x{:x})",
+                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                size == 8 ? 'D' : 'W', rs1, mem_addr, rd, data);
 
             return true;
         }
 
         bool Exec_A_SC() {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->regs->getValue(rs2);
-
-            if (TLB_reserved(mem_addr)) {
-                this->mem_intf->writeDataMem(mem_addr, data, 4);
-                this->perf->dataMemoryWrite();
-                this->regs->setValue(rd, 0);  // SC writes 0 to rd on success
-            } else {
-                this->regs->setValue(rd, 1);  // SC writes nonzero on failure
-            }
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.SC.W: (0x{:x}) <- x{:d}(0x{:x}) ",
-                                sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(),
-                                mem_addr, rs2, data);
-
-            return true;
-        }
-
-        bool Exec_A_AMOSWAP() const {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-            std::uint32_t aux;
-
-            /* These instructions must be atomic */
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-            this->regs->setValue(rd, static_cast<int32_t>(data));
-
-            // swap
-            aux = this->regs->getValue(rs2);
-            this->regs->setValue(rs2, static_cast<int32_t>(data));
-
-            this->mem_intf->writeDataMem(mem_addr, aux, 4);
-            this->perf->dataMemoryWrite();
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.AMOSWAP");
-
-            return true;
-        }
-
-        bool Exec_A_AMOADD() const {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-
-            /* These instructions must be atomic */
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-
-            this->regs->setValue(rd, static_cast<int32_t>(data));
-
-            // add
-            data = data + this->regs->getValue(rs2);
-
-            this->mem_intf->writeDataMem(mem_addr, data, 4);
-            this->perf->dataMemoryWrite();
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.AMOADD");
-
-            return true;
-        }
-
-        bool Exec_A_AMOXOR() const {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-
-            /* These instructions must be atomic */
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-
-            this->regs->setValue(rd, static_cast<int32_t>(data));
-
-            // add
-            data = data ^ this->regs->getValue(rs2);
-
-            this->mem_intf->writeDataMem(mem_addr, data, 4);
-            this->perf->dataMemoryWrite();
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.AMOXOR");
-
-            return true;
-        }
-
-        bool Exec_A_AMOAND() const {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-
-            /* These instructions must be atomic */
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-
-            this->regs->setValue(rd, static_cast<int32_t>(data));
-
-            // add
-            data = data & this->regs->getValue(rs2);
-
-            this->mem_intf->writeDataMem(mem_addr, data, 4);
-            this->perf->dataMemoryWrite();
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.AMOAND");
-
-            return true;
-        }
-
-        bool Exec_A_AMOOR() const {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-
-            /* These instructions must be atomic */
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-
-            this->regs->setValue(rd, static_cast<int32_t>(data));
-
-            // add
-            data = data | this->regs->getValue(rs2);
-
-            this->mem_intf->writeDataMem(mem_addr, data, 4);
-            this->perf->dataMemoryWrite();
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.AMOOR");
-
-            return true;
-        }
-
-        bool Exec_A_AMOMIN() const {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-            std::uint32_t aux;
-
-            /* These instructions must be atomic */
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-
-            this->regs->setValue(rd, static_cast<int32_t>(data));
-
-            // min
-            aux = this->regs->getValue(rs2);
-            if ((int32_t) data < (int32_t) aux) {
-                aux = data;
-            }
-
-            this->mem_intf->writeDataMem(mem_addr, aux, 4);
-            this->perf->dataMemoryWrite();
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.AMOMIN");
-
-            return true;
-        }
-
-        bool Exec_A_AMOMAX() const {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-            std::uint32_t aux;
-
-            /* These instructions must be atomic */
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-
-            this->regs->setValue(rd, static_cast<int32_t>(data));
-
-            // >
-            aux = this->regs->getValue(rs2);
-            if ((int32_t) data > (int32_t) aux) {
-                aux = data;
-            }
-
-            this->mem_intf->writeDataMem(mem_addr, aux, 4);
-            this->perf->dataMemoryWrite();
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.AMOMAX");
-
-            return true;
-        }
-
-        bool Exec_A_AMOMINU() const {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-            std::uint32_t aux;
-
-            /* These instructions must be atomic */
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-
-            this->regs->setValue(rd, static_cast<int32_t>(data));
-
-            // min
-            aux = this->regs->getValue(rs2);
-            if (data < aux) {
-                aux = data;
-            }
-
-            this->mem_intf->writeDataMem(mem_addr, aux, 4);
-            this->perf->dataMemoryWrite();
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.AMOMINU");
-
-            return true;
-        }
-
-        bool Exec_A_AMOMAXU() const {
-            std::uint32_t mem_addr;
-            int rd, rs1, rs2;
-            std::uint32_t data;
-            std::uint32_t aux;
-
-            /* These instructions must be atomic */
-
-            rd = this->get_rd();
-            rs1 = this->get_rs1();
-            rs2 = this->get_rs2();
-
-            mem_addr = this->regs->getValue(rs1);
-            data = this->mem_intf->readDataMem(mem_addr, 4);
-            this->perf->dataMemoryRead();
-
-            this->regs->setValue(rd, static_cast<int32_t>(data));
-
-            // max
-            aux = this->regs->getValue(rs2);
-            if (data > aux) {
-                aux = data;
-            }
-
-            this->mem_intf->writeDataMem(mem_addr, aux, 4);
-            this->perf->dataMemoryWrite();
-
-            this->logger->debug("{} ns. PC: 0x{:x}. A.AMOMAXU");
-
-            return true;
-        }
-
-        void TLB_reserve(std::uint32_t address) {
-            TLB_A_Entries.insert(address);
-        }
-
-        bool TLB_reserved(std::uint32_t address) {
-            if (TLB_A_Entries.count(address) == 1) {
-                TLB_A_Entries.erase(address);
-                return true;
-            } else {
+            unsigned int size;
+            if (!get_width(size)) {
                 return false;
             }
+
+            unsigned int rd = this->get_rd();
+            unsigned int rs1 = this->get_rs1();
+            unsigned int rs2 = this->get_rs2();
+
+            std::uint64_t mem_addr = this->regs->getValue(rs1);
+            if ((mem_addr % size) != 0) {
+                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, mem_addr);
+                return false;
+            }
+
+            std::uint64_t data = this->regs->getValue(rs2);
+            bool success = reservation_valid && (reservation_address == mem_addr);
+            /* Every SC clears the reservation, whether it succeeds or not */
+            reservation_valid = false;
+
+            if (success) {
+                store(mem_addr, data, size);
+            }
+            this->regs->setValue(rd, success ? 0 : 1);  /* 0 on success */
+
+            this->logger->debug("{} ns. PC: 0x{:x}. A.SC.{}: (0x{:x}) <- x{:d}(0x{:x}) {}",
+                                sc_core::sc_time_stamp().value(), this->regs->getPC(),
+                                size == 8 ? 'D' : 'W', mem_addr, rs2, data,
+                                success ? "ok" : "failed");
+
+            return true;
+        }
+
+        bool Exec_A_AMOSWAP() {
+            return exec_amo("AMOSWAP", [](std::uint64_t, std::uint64_t b, unsigned int) { return b; });
+        }
+
+        bool Exec_A_AMOADD() {
+            return exec_amo("AMOADD", [](std::uint64_t a, std::uint64_t b, unsigned int) { return a + b; });
+        }
+
+        bool Exec_A_AMOXOR() {
+            return exec_amo("AMOXOR", [](std::uint64_t a, std::uint64_t b, unsigned int) { return a ^ b; });
+        }
+
+        bool Exec_A_AMOAND() {
+            return exec_amo("AMOAND", [](std::uint64_t a, std::uint64_t b, unsigned int) { return a & b; });
+        }
+
+        bool Exec_A_AMOOR() {
+            return exec_amo("AMOOR", [](std::uint64_t a, std::uint64_t b, unsigned int) { return a | b; });
+        }
+
+        bool Exec_A_AMOMIN() {
+            return exec_amo("AMOMIN", [](std::uint64_t a, std::uint64_t b, unsigned int size) {
+                return as_signed(a, size) < as_signed(b, size) ? a : b;
+            });
+        }
+
+        bool Exec_A_AMOMAX() {
+            return exec_amo("AMOMAX", [](std::uint64_t a, std::uint64_t b, unsigned int size) {
+                return as_signed(a, size) > as_signed(b, size) ? a : b;
+            });
+        }
+
+        bool Exec_A_AMOMINU() {
+            return exec_amo("AMOMINU", [](std::uint64_t a, std::uint64_t b, unsigned int size) {
+                return as_unsigned(a, size) < as_unsigned(b, size) ? a : b;
+            });
+        }
+
+        bool Exec_A_AMOMAXU() {
+            return exec_amo("AMOMAXU", [](std::uint64_t a, std::uint64_t b, unsigned int size) {
+                return as_unsigned(a, size) > as_unsigned(b, size) ? a : b;
+            });
         }
 
         bool exec_instruction(Instruction &inst, op_A_Codes code) {
@@ -471,39 +240,40 @@ namespace riscv_tlm {
 
             this->setInstr(inst.getInstr());
 
+            /* Each Exec_ returns false when it raised an exception (PC already set) */
             switch (code) {
                 case OP_A_LR:
-                    Exec_A_LR();
+                    PC_not_affected = Exec_A_LR();
                     break;
                 case OP_A_SC:
-                    Exec_A_SC();
+                    PC_not_affected = Exec_A_SC();
                     break;
                 case OP_A_AMOSWAP:
-                    Exec_A_AMOSWAP();
+                    PC_not_affected = Exec_A_AMOSWAP();
                     break;
                 case OP_A_AMOADD:
-                    Exec_A_AMOADD();
+                    PC_not_affected = Exec_A_AMOADD();
                     break;
                 case OP_A_AMOXOR:
-                    Exec_A_AMOXOR();
+                    PC_not_affected = Exec_A_AMOXOR();
                     break;
                 case OP_A_AMOAND:
-                    Exec_A_AMOAND();
+                    PC_not_affected = Exec_A_AMOAND();
                     break;
                 case OP_A_AMOOR:
-                    Exec_A_AMOOR();
+                    PC_not_affected = Exec_A_AMOOR();
                     break;
                 case OP_A_AMOMIN:
-                    Exec_A_AMOMIN();
+                    PC_not_affected = Exec_A_AMOMIN();
                     break;
                 case OP_A_AMOMAX:
-                    Exec_A_AMOMAX();
+                    PC_not_affected = Exec_A_AMOMAX();
                     break;
                 case OP_A_AMOMINU:
-                    Exec_A_AMOMINU();
+                    PC_not_affected = Exec_A_AMOMINU();
                     break;
                 case OP_A_AMOMAXU:
-                    Exec_A_AMOMAXU();
+                    PC_not_affected = Exec_A_AMOMAXU();
                     break;
                     [[unlikely]] default:
                     std::cout << "A instruction not implemented yet" << std::endl;
@@ -516,7 +286,95 @@ namespace riscv_tlm {
         }
 
     private:
-        std::unordered_set<std::uint32_t> TLB_A_Entries;
+        /* Single reservation set for LR/SC (one hart) */
+        bool reservation_valid = false;
+        std::uint64_t reservation_address = 0;
+
+        /**
+         * @brief Access width from funct3: 4 bytes (.W) or 8 bytes (.D, RV64 only)
+         * @return false (after raising an illegal-instruction exception) for any other funct3
+         */
+        bool get_width(unsigned int &size) {
+            auto funct3 = this->m_instr.range(14, 12).to_uint();
+            if (funct3 == 0b010) {
+                size = 4;
+                return true;
+            }
+            if (funct3 == 0b011 && sizeof(T) == 8) {
+                size = 8;
+                return true;
+            }
+            this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
+            return false;
+        }
+
+        std::uint64_t load(std::uint64_t address, unsigned int size) {
+            std::uint64_t data = static_cast<std::uint32_t>(this->mem_intf->readDataMem(address, 4));
+            if (size == 8) {
+                std::uint64_t high = static_cast<std::uint32_t>(this->mem_intf->readDataMem(address + 4, 4));
+                data |= high << 32;
+            }
+            this->perf->dataMemoryRead();
+            return data;
+        }
+
+        void store(std::uint64_t address, std::uint64_t data, unsigned int size) {
+            this->mem_intf->writeDataMem(address, static_cast<std::uint32_t>(data), 4);
+            if (size == 8) {
+                this->mem_intf->writeDataMem(address + 4, static_cast<std::uint32_t>(data >> 32), 4);
+            }
+            this->perf->dataMemoryWrite();
+        }
+
+        /* .W values are sign-extended to XLEN */
+        static T sign_extend(std::uint64_t value, unsigned int size) {
+            if (size == 4) {
+                return static_cast<T>(static_cast<std::int64_t>(static_cast<std::int32_t>(value)));
+            }
+            return static_cast<T>(value);
+        }
+
+        static std::int64_t as_signed(std::uint64_t value, unsigned int size) {
+            return size == 4 ? static_cast<std::int32_t>(value) : static_cast<std::int64_t>(value);
+        }
+
+        static std::uint64_t as_unsigned(std::uint64_t value, unsigned int size) {
+            return size == 4 ? static_cast<std::uint32_t>(value) : value;
+        }
+
+        /**
+         * @brief Read-modify-write of one AMO: rd <- mem[rs1]; mem[rs1] <- op(mem[rs1], rs2)
+         */
+        template<typename Op>
+        bool exec_amo(const char *name, Op op) {
+            unsigned int size;
+            if (!get_width(size)) {
+                return false;
+            }
+
+            unsigned int rd = this->get_rd();
+            unsigned int rs1 = this->get_rs1();
+            unsigned int rs2 = this->get_rs2();
+
+            std::uint64_t mem_addr = this->regs->getValue(rs1);
+            if ((mem_addr % size) != 0) {
+                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, mem_addr);
+                return false;
+            }
+
+            /* Read rs2 before writing rd: they may be the same register */
+            std::uint64_t operand = this->regs->getValue(rs2);
+            std::uint64_t old_value = load(mem_addr, size);
+            std::uint64_t new_value = op(old_value, operand, size);
+            store(mem_addr, new_value, size);
+            this->regs->setValue(rd, sign_extend(old_value, size));
+
+            this->logger->debug("{} ns. PC: 0x{:x}. A.{}.{}: (0x{:x}) 0x{:x} -> 0x{:x}, x{:d} <- 0x{:x}",
+                                sc_core::sc_time_stamp().value(), this->regs->getPC(), name,
+                                size == 8 ? 'D' : 'W', mem_addr, old_value, new_value, rd, old_value);
+
+            return true;
+        }
     };
 }
 
