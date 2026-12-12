@@ -8,10 +8,9 @@
 #
 # Usage: ci/linux/build.sh [output directory (default build/linux)]
 # Environment:
-#   LINUX_PREFIX     Linux toolchain prefix for OpenSBI and the kernel (their linker must create
-#                    PIEs and shared objects) (default riscv64-linux-gnu-)
-#   RISCV_PREFIX     toolchain prefix with an rv64imac/lp64 multilib, for /init
-#                    (default riscv-none-elf-)
+#   LINUX_PREFIX     RISC-V Linux toolchain prefix (default riscv64-linux-gnu-). It builds OpenSBI,
+#                    the kernel and /init (nolibc: no C library is needed); its linker must create
+#                    PIEs and shared objects, so a bare-metal (-elf) toolchain does not work.
 #   OPENSBI_VERSION  default 1.8.1
 #   LINUX_VERSION    default 6.12.121
 #   JOBS             parallel jobs (default: number of CPUs)
@@ -21,13 +20,22 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(realpath -m "${1:-$ROOT/build/linux}")
-PREFIX=${RISCV_PREFIX:-riscv-none-elf-}
 LINUX_PREFIX=${LINUX_PREFIX:-riscv64-linux-gnu-}
 OPENSBI_VERSION=${OPENSBI_VERSION:-1.8.1}
 LINUX_VERSION=${LINUX_VERSION:-6.12.121}
 JOBS=${JOBS:-$(nproc)}
 ISA=rv64imac_zicsr_zifencei
 ABI=lp64
+
+missing=()
+for tool in "${LINUX_PREFIX}gcc" make curl tar xz flex bison bc perl; do
+    command -v "$tool" > /dev/null || missing+=("$tool")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+    echo "Missing tools: ${missing[*]}" >&2
+    echo "On Debian or Ubuntu: sudo apt install gcc-riscv64-linux-gnu make curl xz-utils flex bison bc perl" >&2
+    exit 1
+fi
 
 mkdir -p "$OUT/dl" "$OUT/src"
 
@@ -63,9 +71,9 @@ cp "$OUT/opensbi/platform/generic/firmware/fw_jump.bin" "$OUT/fw_jump.bin"
 echo "== init"
 KMAKE=(make -s -C "$LINUX_SRC" O="$OUT/kernel" ARCH=riscv CROSS_COMPILE="$LINUX_PREFIX" -j"$JOBS")
 "${KMAKE[@]}" headers_install INSTALL_HDR_PATH="$OUT/kernel/usr-headers"
-"${PREFIX}gcc" -march=$ISA -mabi=$ABI -static -nostdlib -fno-stack-protector -fno-builtin -Os \
+"${LINUX_PREFIX}gcc" -march=$ISA -mabi=$ABI -static -nostdlib -fno-pie -no-pie -fno-stack-protector -fno-builtin -Os \
     -include "$LINUX_SRC/tools/include/nolibc/nolibc.h" -I "$LINUX_SRC/tools/include/nolibc" \
-    -I "$OUT/kernel/usr-headers/include" -o "$OUT/init" "$ROOT/ci/linux/init.c" -lgcc
+    -I "$OUT/kernel/usr-headers/include" -o "$OUT/init" "$ROOT/ci/linux/init.c"
 cat > "$OUT/initramfs.list" <<EOF
 dir /dev 0755 0 0
 nod /dev/console 0600 0 0 c 5 1

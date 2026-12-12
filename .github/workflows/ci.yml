@@ -170,8 +170,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-        with:
-          toolchain: "true"
       - name: Install the Linux cross compiler and kernel build tools
         run: sudo apt-get install -qy --no-install-recommends gcc-riscv64-linux-gnu flex bison bc
       - uses: actions/download-artifact@v4
