@@ -83,6 +83,7 @@ The main memory depends on the profile (`-P`); `-m` and `-b` change its size and
 | 0x00000000 | Memory | Main memory, `embedded` profile (16 MiB by default) |
 | 0x80000000 | Memory | Main memory, `linux` profile (128 MiB by default) |
 | 0x40000000 | Trace | Output data to xterm |
+| 0x0C000000 | PLIC | `linux` profile only: 31 sources, context 0 = M-mode (MEIP), context 1 = S-mode (SEIP); UART on source 10 |
 | 0x10000000 | UART | `linux` profile only: NS16550A, 8-bit registers; console on stdin/stdout |
 | 0x02000000 | CLINT | `linux` profile only: msip (+0x0), mtimecmp (+0x4000), mtime (+0xBFF8); 10 MHz |
 | 0x40004000 | Timer | `embedded` profile only: LSB Timer |

@@ -22,6 +22,7 @@
 #include "Timer.h"
 #include "CLINT.h"
 #include "UART.h"
+#include "PLIC.h"
 #include "Debug.h"
 
 #include "spdlog/spdlog.h"
@@ -74,6 +75,7 @@ public:
     riscv_tlm::peripherals::Timer *timer;
     riscv_tlm::peripherals::CLINT *clint;
     riscv_tlm::peripherals::UART *uart;
+    riscv_tlm::peripherals::PLIC *plic;
 
 	explicit Simulator(sc_core::sc_module_name const &name, riscv_tlm::cpu_types_t cpu_type_m): sc_module(name) {
 		std::uint64_t start_PC;
@@ -124,6 +126,8 @@ public:
 		timer = new riscv_tlm::peripherals::Timer("Timer");
 		clint = new riscv_tlm::peripherals::CLINT("CLINT");
 		uart = new riscv_tlm::peripherals::UART("UART", riscv_tlm::platform::UART_BASE, linux_profile);
+		plic = new riscv_tlm::peripherals::PLIC("PLIC");
+		uart->setIrqHandler([this](bool level) { plic->setSource(riscv_tlm::platform::UART_IRQ, level); });
 
 		cpu->instr_bus.bind(Bus->cpu_instr_socket);
 		cpu->mem_intf->data_bus.bind(Bus->cpu_data_socket);
@@ -133,9 +137,11 @@ public:
 		Bus->timer_socket.bind(timer->socket);
 		Bus->clint_socket.bind(clint->socket);
 		Bus->uart_socket.bind(uart->socket);
+		Bus->plic_socket.bind(plic->socket);
 
 		timer->irq_line.bind(cpu->irq_line_socket);
 		clint->irq_line.bind(cpu->irq_line_socket);
+		plic->irq_line.bind(cpu->irq_line_socket);
 
 		if (debug_session) {
             if (cpu_type == riscv_tlm::RV32) {
@@ -158,6 +164,7 @@ public:
 		delete timer;
 		delete clint;
 		delete uart;
+		delete plic;
 	}
 
 private:

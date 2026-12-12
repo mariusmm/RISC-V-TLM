@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Test the UART console (linux profile): ci/uart/echo.S prints a prompt, reads a
-# line from stdin through the UART and prints it back in upper case.
+# Test the UART console (linux profile): the programs print a prompt, read a line
+# from stdin through the UART and print it back in upper case.
+#   echo:     polls the line status register
+#   echo_irq: reads in the interrupt handler (UART -> PLIC -> machine external interrupt)
 #
 # Usage: ci/run-uart-tests.sh <RISCV_TLM binary>
 # Environment:
@@ -15,22 +17,25 @@ WORK=${WORK_DIR:-$ROOT/build/uart}
 mkdir -p "$WORK"
 
 status=0
-for xlen in 32 64; do
+for prog in echo echo_irq; do
+  for xlen in 32 64; do
     if [ $xlen = 64 ]; then abi=lp64; else abi=ilp32; fi
-    elf=$WORK/echo_rv$xlen.elf
-    log=$WORK/echo_rv$xlen.log
+    name=rv$xlen-$prog
+    elf=$WORK/$name.elf
+    log=$WORK/$name.log
     if ! "${PREFIX}gcc" -march=rv${xlen}i_zicsr -mabi=$abi -static -mcmodel=medany -nostdlib -nostartfiles \
-            -T"$ROOT/ci/loader/link.ld" "$ROOT/ci/uart/echo.S" -o "$elf" > "$log" 2>&1; then
-        echo "FAIL  rv$xlen-echo (build error, see $log)"; status=1; continue
+            -T"$ROOT/ci/loader/link.ld" "$ROOT/ci/uart/$prog.S" -o "$elf" > "$log" 2>&1; then
+        echo "FAIL  $name (build error, see $log)"; status=1; continue
     fi
     printf 'hello, uart\n' | timeout 60 "$SIM" -c -P linux -R $xlen -M 100000000 -f "$elf" > "$log" 2>&1
     rc=$?
     if [ $rc -ne 0 ]; then
-        echo "FAIL  rv$xlen-echo (exit code $rc, see $log)"; status=1
-    elif ! grep -q "UART echo ready" "$log" || ! grep -q "HELLO, UART" "$log"; then
-        echo "FAIL  rv$xlen-echo (missing output, see $log)"; status=1
+        echo "FAIL  $name (exit code $rc, see $log)"; status=1
+    elif ! grep -q "echo ready" "$log" || ! grep -q "HELLO, UART" "$log"; then
+        echo "FAIL  $name (missing output, see $log)"; status=1
     else
-        echo "PASS  rv$xlen-echo"
+        echo "PASS  $name"
     fi
+  done
 done
 exit $status

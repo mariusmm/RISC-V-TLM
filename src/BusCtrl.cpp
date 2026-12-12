@@ -58,6 +58,10 @@ namespace riscv_tlm {
                 uart_socket->b_transport(trans, delay);
                 return;
             }
+            if (address - platform::PLIC_BASE < platform::PLIC_SIZE) {
+                plic_socket->b_transport(trans, delay);
+                return;
+            }
             if (address - platform::CLINT_BASE < platform::CLINT_SIZE) {
                 clint_socket->b_transport(trans, delay);
                 return;
