@@ -308,10 +308,10 @@ namespace riscv_tlm {
             return false;
         }
 
-        std::uint64_t load(std::uint64_t address, unsigned int size) {
-            std::uint64_t data = static_cast<std::uint32_t>(this->mem_intf->readDataMem(address, 4));
+        std::uint64_t load(std::uint64_t address, unsigned int size, AccessType type = AccessType::Load) {
+            std::uint64_t data = static_cast<std::uint32_t>(this->mem_intf->readDataMem(address, 4, type));
             if (size == 8) {
-                std::uint64_t high = static_cast<std::uint32_t>(this->mem_intf->readDataMem(address + 4, 4));
+                std::uint64_t high = static_cast<std::uint32_t>(this->mem_intf->readDataMem(address + 4, 4, type));
                 data |= high << 32;
             }
             this->perf->dataMemoryRead();
@@ -364,7 +364,7 @@ namespace riscv_tlm {
 
             /* Read rs2 before writing rd: they may be the same register */
             std::uint64_t operand = this->regs->getValue(rs2);
-            std::uint64_t old_value = load(mem_addr, size);
+            std::uint64_t old_value = load(mem_addr, size, AccessType::Store);   /* AMO: store permission */
             std::uint64_t new_value = op(old_value, operand, size);
             store(mem_addr, new_value, size);
             this->regs->setValue(rd, sign_extend(old_value, size));
