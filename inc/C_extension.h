@@ -819,7 +819,8 @@ namespace riscv_tlm {
             rs1 = get_rs1p();
             rs2 = get_imm_ADDI();
 
-            shift = rs2;
+            /* shamt: the 6-bit field without sign extension, at most XLEN - 1 */
+            shift = rs2 & (sizeof(T) * 8 - 1);
 
             calc = static_cast<unsigned_T>(this->regs->getValue(rs1)) >> shift;
             this->regs->setValue(rd, calc);
@@ -840,7 +841,8 @@ namespace riscv_tlm {
             rs1 = get_rs1p();
             rs2 = get_imm_ADDI();
 
-            shift = rs2;
+            /* shamt: the 6-bit field without sign extension, at most XLEN - 1 */
+            shift = rs2 & (sizeof(T) * 8 - 1);
 
             calc = static_cast<signed_T>(this->regs->getValue(rs1)) >> shift;
             this->regs->setValue(rd, calc);
@@ -860,7 +862,8 @@ namespace riscv_tlm {
 
             rd = get_rs1();
             rs1 = get_rs1();
-            shift = get_imm_ADDI();
+            /* shamt: the 6-bit field without sign extension, at most XLEN - 1 */
+            shift = get_imm_ADDI() & (sizeof(T) * 8 - 1);
 
             calc = this->regs->getValue(rs1) << shift;
             this->regs->setValue(rd, calc);
@@ -1059,7 +1062,8 @@ namespace riscv_tlm {
             imm = get_imm_ADDI();
 
             aux = static_cast<std::int32_t>(this->regs->getValue(rs1) & 0xFFFFFFFF);
-            aux = static_cast<std::int32_t>(aux + imm);
+            /* 32-bit sum, wrapping around: computed unsigned (a signed overflow is undefined) */
+            aux = static_cast<std::int32_t>(static_cast<std::uint32_t>(aux) + static_cast<std::uint32_t>(imm));
             calc = static_cast<std::int32_t>(aux);
 
             this->regs->setValue(rd, calc);

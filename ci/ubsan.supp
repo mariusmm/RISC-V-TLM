@@ -1,13 +1,3 @@
-# Known undefined behaviour in the instruction models, found by the sanitizer CI job.
-# Each line suppresses one check in one function. Remove the line when the code is fixed.
-# The job fails on any undefined behaviour that is not listed here.
-signed-integer-overflow:::Exec_ADD(
-signed-integer-overflow:::Exec_SUB(
-signed-integer-overflow:::Exec_ADDIW(
-signed-integer-overflow:::Exec_C_ADDIW(
-signed-integer-overflow:::Exec_M_DIV(
-signed-integer-overflow:::Exec_M_REM(
-shift-base:::Exec_SLLW(
-shift-exponent:::Exec_C_SLLI(
-shift-exponent:::Exec_C_SRLI(
-shift-exponent:::Exec_C_SRAI(
+# UndefinedBehaviorSanitizer suppressions for the sanitizer CI job, one check in one function
+# per line (e.g. "signed-integer-overflow:::Exec_ADD("). Empty: the job fails on any undefined
+# behaviour. Fix the code rather than adding a line here.
