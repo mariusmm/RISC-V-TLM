@@ -76,13 +76,20 @@ Trace perihperal creates a xterm window where it prints out all received data.
 
 ### Memory map
 
-| Base | Module | Description | 
+The main memory depends on the profile (`-P`); `-m` and `-b` change its size and base.
+
+| Base | Module | Description |
 | ---- | :----: | ---- |
-| 0x40000000 | Trace | Output data to xterm | 
+| 0x00000000 | Memory | Main memory, `embedded` profile (16 MiB by default) |
+| 0x80000000 | Memory | Main memory, `linux` profile (128 MiB by default) |
+| 0x40000000 | Trace | Output data to xterm |
 | 0x40004000 | Timer | LSB Timer |
 | 0x40004004 | Timer | MSB Timer |
 | 0x40004008 | Timer | MSB Timer Comparator |
 | 0x4000400C | Timer | LSB Timer Comparator |
+| 0x90000000 and above | - | `embedded` profile only: any access stops the simulation (legacy end of test) |
+
+An access to any other address raises an access fault (instruction 1, load 5, store/AMO 7).
 
 
 ## TODO
@@ -179,6 +186,10 @@ make
 -D Enter in Debug mode, simulator starts gdb server (Beta)
 
 -R 32 or 64 to choose 32-bit or 64-bit architecture
+
+-m MiB: main memory size (default 16 with the embedded profile, 128 with the linux profile)
+
+-b address (hex): main memory base address (default 0 with the embedded profile, 80000000 with the linux profile)
 
 -P profile: the simulated platform.
 * `embedded` (default): M-mode only. The model for bare-metal programs and RTOSes such as FreeRTOS; `mstatus.MPP` always reads M and `misa` has no S or U.

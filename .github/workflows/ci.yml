@@ -77,6 +77,8 @@ jobs:
       - name: Run riscv-tests
         env:
           PROFILE: ${{ matrix.profile }}
+          # The linux profile also runs the user tests with virtual memory on ("v" environment)
+          VM_SUITES: ${{ matrix.profile == 'linux' && 'ui um ua uc' || '' }}
         # The linux profile also runs the supervisor-mode tests (si)
         run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests ${{ matrix.xlen }} ${{ matrix.profile == 'linux' && 'ui um ua uc mi si' || '' }}
       - name: Upload logs
@@ -197,11 +199,13 @@ jobs:
         if: (success() || failure()) && steps.build.outcome == 'success'
         env:
           PROFILE: linux
+          VM_SUITES: ui um ua uc
         run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 32 ui um ua uc mi si
       - name: riscv-tests RV64, linux profile
         if: (success() || failure()) && steps.build.outcome == 'success'
         env:
           PROFILE: linux
+          VM_SUITES: ui um ua uc
         run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 ui um ua uc mi si
       - name: Upload logs
         if: failure()

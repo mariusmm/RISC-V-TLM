@@ -21,6 +21,7 @@
 #include "M_extension.h"
 #include "A_extension.h"
 #include "MMU.h"
+#include "Memory.h"
 #include "MemoryInterface.h"
 #include "Performance.h"
 #include "Registers.h"
@@ -113,8 +114,10 @@ namespace riscv_tlm {
 
         /**
          * @brief Read 4 bytes of instruction memory at a physical address (DMI when possible)
+         * @param vaddr virtual address of the fetch, for the access-fault tval
+         * @throws MemoryTrap instruction access fault if nothing answers at the address
          */
-        std::uint32_t fetchPhysical(std::uint64_t address);
+        std::uint32_t fetchPhysical(std::uint64_t address, std::uint64_t vaddr);
     };
 
     /**
@@ -131,8 +134,12 @@ namespace riscv_tlm {
          * @param PC   Program Counter initialize value
          * @param debug To start debugging
          */
+        /**
+         * @param ram_end first address after the main memory: the stack starts below it
+         */
         CPURV32(sc_core::sc_module_name const &name, BaseType PC, bool debug,
-                Profile profile = Profile::Embedded);
+                Profile profile = Profile::Embedded,
+                std::uint64_t ram_end = Memory::DEFAULT_BASE + Memory::DEFAULT_SIZE);
 
         /**
          * @brief Destructor
@@ -185,8 +192,12 @@ namespace riscv_tlm {
          * @param PC   Program Counter initialize value
          * @param debug To start debugging
          */
+        /**
+         * @param ram_end first address after the main memory: the stack starts below it
+         */
         CPURV64(sc_core::sc_module_name const &name, BaseType PC, bool debug,
-                Profile profile = Profile::Embedded);
+                Profile profile = Profile::Embedded,
+                std::uint64_t ram_end = Memory::DEFAULT_BASE + Memory::DEFAULT_SIZE);
 
         /**
          * @brief Destructor

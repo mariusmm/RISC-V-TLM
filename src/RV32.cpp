@@ -14,14 +14,15 @@ namespace riscv_tlm {
 
     SC_HAS_PROCESS(CPURV32);
 
-    CPURV32::CPURV32(sc_core::sc_module_name const &name, BaseType PC, bool debug, Profile profile) :
+    CPURV32::CPURV32(sc_core::sc_module_name const &name, BaseType PC, bool debug, Profile profile,
+                     std::uint64_t ram_end) :
             CPU(name, debug), INSTR(0) {
 
         register_bank = new Registers<BaseType>(profile);
         mem_intf = new MemoryInterface();
         register_bank->setPC(PC);
         /* Stack at the top of RAM, 16-byte aligned as the ABI requires */
-        register_bank->setValue(Registers<BaseType>::sp, Memory::SIZE - 16);
+        register_bank->setValue(Registers<BaseType>::sp, static_cast<BaseType>(ram_end - 16));
 
 
         instr_bus.register_invalidate_direct_mem_ptr(this,
@@ -94,10 +95,10 @@ namespace riscv_tlm {
             /* Fetch: translated by the MMU (linux profile). A 32-bit instruction can cross a page */
             std::uint64_t pc = register_bank->getPC();
             std::uint64_t pa = mmu ? mmu->translate(pc, AccessType::Fetch) : pc;
-            INSTR = fetchPhysical(pa);
+            INSTR = fetchPhysical(pa, pc);
             if (mmu && (INSTR & 0x3) == 0x3 && (pc & 0xFFF) == 0xFFE) {
                 std::uint64_t pa_high = mmu->translate(pc + 2, AccessType::Fetch);
-                INSTR = (INSTR & 0xFFFF) | (fetchPhysical(pa_high) << 16);
+                INSTR = (INSTR & 0xFFFF) | (fetchPhysical(pa_high, pc + 2) << 16);
             }
 
             perf->codeMemoryRead();

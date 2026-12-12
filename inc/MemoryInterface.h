@@ -76,27 +76,39 @@ namespace riscv_tlm {
          * @param type Load, or Store for the read of an AMO
          */
         std::uint32_t readDataMem(std::uint64_t addr, int size, AccessType type = AccessType::Load) {
+            std::uint64_t physical = addr;
             if (translator != nullptr) {
-                addr = translator->translate(addr, type);
+                physical = translator->translate(addr, type);
             }
-            return readPhysical(addr, size);
+            return readBus(physical, size, addr, type == AccessType::Store ? STORE_ACCESS_FAULT : LOAD_ACCESS_FAULT);
         }
 
         /**
          * @brief Data write at a virtual address (translated when an MMU is set)
          */
         void writeDataMem(std::uint64_t addr, std::uint32_t data, int size) {
+            std::uint64_t physical = addr;
             if (translator != nullptr) {
-                addr = translator->translate(addr, AccessType::Store);
+                physical = translator->translate(addr, AccessType::Store);
             }
-            writePhysical(addr, data, size);
+            writeBus(physical, data, size, addr);
         }
 
         /**
          * @brief Bus access at a physical address (no translation)
+         * @throws MemoryTrap access fault (tval = the address) if nothing answers at the address
          */
-        std::uint32_t readPhysical(std::uint64_t addr, int size);
-        void writePhysical(std::uint64_t addr, std::uint32_t data, int size);
+        std::uint32_t readPhysical(std::uint64_t addr, int size) {
+            return readBus(addr, size, addr, LOAD_ACCESS_FAULT);
+        }
+
+        void writePhysical(std::uint64_t addr, std::uint32_t data, int size) {
+            writeBus(addr, data, size, addr);
+        }
+
+        static constexpr std::uint64_t INSTRUCTION_ACCESS_FAULT = 1;
+        static constexpr std::uint64_t LOAD_ACCESS_FAULT = 5;
+        static constexpr std::uint64_t STORE_ACCESS_FAULT = 7;
 
         /**
          * @brief Set the MMU (nullptr: no translation, as in the embedded profile)
@@ -114,6 +126,9 @@ namespace riscv_tlm {
 
     private:
         AddressTranslator *translator = nullptr;
+
+        std::uint32_t readBus(std::uint64_t addr, int size, std::uint64_t tval, std::uint64_t fault);
+        void writeBus(std::uint64_t addr, std::uint32_t data, int size, std::uint64_t tval);
     };
 }
 #endif /* INC_MEMORYINTERFACE_H_ */
