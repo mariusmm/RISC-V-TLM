@@ -74,6 +74,8 @@ namespace riscv_tlm {
 
         tlm_utils::simple_initiator_socket<BusCtrl> clint_socket;
 
+        tlm_utils::simple_initiator_socket<BusCtrl> uart_socket;
+
         /**
          * @brief constructor
          * @param name module's name
@@ -115,7 +117,7 @@ namespace riscv_tlm {
          */
         /**
          * @param legacy embedded map: legacy Timer and "0x90000000 and above ends the run";
-         *        otherwise (linux) the CLINT
+         *        otherwise (linux) the CLINT and the UART
          */
         void setMemoryMap(std::uint64_t ram_base, std::uint64_t ram_size, bool legacy) {
             ram_start = ram_base;
