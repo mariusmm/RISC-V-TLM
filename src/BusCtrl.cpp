@@ -28,6 +28,30 @@ namespace riscv_tlm {
                                                          &BusCtrl::invalidate_direct_mem_ptr);
     }
 
+    void BusCtrl::testDevice(tlm::tlm_generic_payload &trans) {
+        if (trans.get_command() == tlm::TLM_READ_COMMAND) {
+            std::memset(trans.get_data_ptr(), 0, trans.get_data_length());
+            return;
+        }
+        std::uint32_t value = 0;
+        std::memcpy(&value, trans.get_data_ptr(), std::min<std::size_t>(trans.get_data_length(), sizeof(value)));
+        switch (value & 0xFFFF) {
+            case platform::TEST_PASS:
+                std::cout << std::endl << "Power off" << std::endl;
+                break;
+            case platform::TEST_RESET:
+                std::cout << std::endl << "Reboot requested: the simulation ends" << std::endl;
+                break;
+            case platform::TEST_FAIL:
+                power_off_code = value >> 16 != 0 ? value >> 16 : 1;
+                break;
+            default:
+                return;
+        }
+        power_off_requested = true;
+        sc_core::sc_stop();
+    }
+
     void BusCtrl::b_transport(tlm::tlm_generic_payload &trans,
                               sc_core::sc_time &delay) {
 
@@ -56,6 +80,10 @@ namespace riscv_tlm {
         if (!legacy_map) {
             if (address - platform::UART_BASE < platform::UART_SIZE) {
                 uart_socket->b_transport(trans, delay);
+                return;
+            }
+            if (address - platform::TEST_BASE < platform::TEST_SIZE) {
+                testDevice(trans);
                 return;
             }
             if (address - platform::PLIC_BASE < platform::PLIC_SIZE) {

@@ -15,6 +15,18 @@ namespace riscv_tlm::platform {
     constexpr std::uint64_t CLINT_BASE = 0x02000000;
     constexpr std::uint64_t CLINT_SIZE = 0x10000;
 
+    /*
+     * linux profile: test/power-off device (SiFive test, as on QEMU virt), used through
+     * syscon-poweroff and syscon-reboot: a 32-bit write of TEST_PASS powers off,
+     * TEST_FAIL | (code << 16) powers off with a failure code, TEST_RESET asks for a reboot.
+     * Any of them ends the simulation.
+     */
+    constexpr std::uint64_t TEST_BASE = 0x100000;
+    constexpr std::uint64_t TEST_SIZE = 0x1000;
+    constexpr std::uint32_t TEST_FAIL = 0x3333;
+    constexpr std::uint32_t TEST_PASS = 0x5555;
+    constexpr std::uint32_t TEST_RESET = 0x7777;
+
     /* linux profile: PLIC, sources 1 to PLIC_SOURCES - 1 */
     constexpr std::uint64_t PLIC_BASE = 0x0C000000;
     constexpr std::uint64_t PLIC_SIZE = 0x4000000;

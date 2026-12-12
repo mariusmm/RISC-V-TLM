@@ -129,6 +129,12 @@ namespace riscv_tlm {
 
         bool toHostWritten() const { return tohost_written; }
 
+        /* linux profile: the test device was written (power off, failure or reboot) */
+        bool powerOffRequested() const { return power_off_requested; }
+
+        /* 0: power off or reboot; otherwise the failure code */
+        std::uint32_t powerOffCode() const { return power_off_code; }
+
         /**
          * @brief Value written to the tohost address
          */
@@ -141,6 +147,10 @@ namespace riscv_tlm {
         bool tohost_enabled = false;
         std::uint64_t tohost_address = 0;
         bool tohost_written = false;
+        bool power_off_requested = false;
+        std::uint32_t power_off_code = 0;
+
+        void testDevice(tlm::tlm_generic_payload &trans);
         std::uint64_t tohost_value = 0;
 
         bool instr_direct_mem_ptr(tlm::tlm_generic_payload &,

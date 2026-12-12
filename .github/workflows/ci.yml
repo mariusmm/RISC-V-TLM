@@ -160,6 +160,47 @@ jobs:
             build/loader/*.log
             build/uart/*.log
 
+  linux:
+    name: Linux boot (RV64)
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      OPENSBI_VERSION: 1.8.1
+      LINUX_VERSION: 6.12.121
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          toolchain: "true"
+      - name: Install the Linux cross compiler and kernel build tools
+        run: sudo apt-get install -qy --no-install-recommends gcc-riscv64-linux-gnu flex bison bc
+      - uses: actions/download-artifact@v4
+        with:
+          name: RISCV_TLM
+          path: build
+      - run: chmod +x build/RISCV_TLM
+      # The images depend only on the versions and on ci/linux: build them once
+      - name: Restore OpenSBI and Linux images
+        id: linux-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/linux/fw_jump.bin
+            build/linux/Image
+          key: linux-${{ env.OPENSBI_VERSION }}-${{ env.LINUX_VERSION }}-${{ hashFiles('ci/linux/build.sh', 'ci/linux/kernel.config', 'ci/linux/init.c') }}
+      - name: Build OpenSBI, Linux and /init
+        if: steps.linux-cache.outputs.cache-hit != 'true'
+        run: ci/linux/build.sh build/linux
+      - name: Boot Linux (power off, then the console shell)
+        run: ci/linux/boot-test.sh build/RISCV_TLM build/linux
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-logs
+          path: |
+            build/linux/*.log
+
   sanitizers:
     name: Sanitizers (ASan + UBSan)
     runs-on: ubuntu-24.04

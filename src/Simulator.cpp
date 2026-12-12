@@ -475,6 +475,11 @@ int sc_main(int argc, char *argv[]) {
 		std::cout << "TIMEOUT: simulation did not finish within " << max_time_ns << " ns" << std::endl;
 		exit_code = EXIT_TIMEOUT;
 		sim_timed_out = true;
+	} else if (top->Bus->powerOffRequested()) {
+		if (top->Bus->powerOffCode() != 0) {
+			std::cout << "FAIL: power off with failure code " << top->Bus->powerOffCode() << std::endl;
+			exit_code = EXIT_TEST_FAIL;
+		}
 	} else if (tohost_enabled) {
 		if (!top->Bus->toHostWritten()) {
 			std::cout << "FAIL: simulation stopped without a write to tohost" << std::endl;

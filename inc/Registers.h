@@ -638,6 +638,20 @@ namespace riscv_tlm {
         }
 
         /**
+         * @brief Value that CSRRS/CSRRC (and the immediate forms) modify and write back
+         * @param read_value what the instruction read (and returned in rd)
+         *
+         * For mip and sip it is only the software-writable bits: a device's interrupt line
+         * (e.g. SEIP from the PLIC) is read but must not be copied into the writable bit.
+         */
+        T getCSRForUpdate(int csr, T read_value) const {
+            if (csr == CSR_MIP || csr == CSR_SIP) {
+                return *csr_mip;
+            }
+            return read_value;
+        }
+
+        /**
          * @brief A device sets or clears a level interrupt line (MSIP, MTIP, MEIP from the CLINT
          * and the PLIC; SEIP from the PLIC). The mip bit follows the line.
          */

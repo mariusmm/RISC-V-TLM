@@ -77,7 +77,10 @@ namespace riscv_tlm {
                     tval = static_cast<T>(mtval_or_inst);
                     break;
                 case Exception_cause::BREAK:
-                    sc_core::sc_stop();
+                    /* embedded profile: EBREAK ends the run; linux: an ordinary breakpoint trap */
+                    if (!regs->hasSupervisor()) {
+                        sc_core::sc_stop();
+                    }
                     break;
                 default:
                     break;
@@ -89,7 +92,18 @@ namespace riscv_tlm {
                           current_pc, static_cast<int>(cause), regs->getPC());
         }
 
+        /**
+         * @brief Unknown instruction
+         * @return true if the PC must still be advanced
+         *
+         * embedded profile: stops the simulation (as before); linux profile: illegal-instruction
+         * exception, as an operating system expects.
+         */
         bool NOP() {
+            if (regs->hasSupervisor()) {
+                RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, m_instr.to_uint());
+                return false;
+            }
             logger->debug("{} ns. PC: 0x{:x}. NOP! new PC 0x{:x} ", sc_core::sc_time_stamp().value(), regs->getPC(), regs->getPC() + 4);
             logger->flush();
             sc_core::sc_stop();
