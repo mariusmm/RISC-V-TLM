@@ -39,6 +39,8 @@ bool console_mode = false;
 bool tohost_enabled = false;
 std::uint64_t tohost_address = 0;
 std::uint64_t max_time_ns = 0;
+/* Temporal decoupling quantum in ns (-Q); 0 = the CPU synchronises after every instruction */
+std::uint64_t quantum_ns = 1000;
 bool sim_timed_out = false;
 riscv_tlm::Profile profile_opt = riscv_tlm::Profile::Embedded;
 /* Main memory; 0 = the profile default (embedded: 16 MiB at 0, linux: 128 MiB at 0x80000000) */
@@ -148,6 +150,10 @@ public:
 		}
 
         cpu_type = cpu_type_m;
+
+        /* The CPU reads the global quantum when it is built */
+        tlm::tlm_global_quantum::instance().set(
+                sc_core::sc_time(static_cast<double>(quantum_ns), sc_core::SC_NS));
 
         if (cpu_type == riscv_tlm::RV32) {
             cpu = new riscv_tlm::CPURV32("cpu", static_cast<std::uint32_t>(start_PC), debug_session, profile_opt,
@@ -281,7 +287,7 @@ void process_arguments(int argc, char *argv[]) {
 	debug_session = false;
     cpu_type_opt = riscv_tlm::RV32;
 
-	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:P:m:b:l:s:d:A:i:O:?")) != -1) {
+	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:Q:P:m:b:l:s:d:A:i:O:?")) != -1) {
 		switch (c) {
 		case 'D':
 			debug_session = true;
@@ -350,6 +356,9 @@ void process_arguments(int argc, char *argv[]) {
             break;
         case 'M':
             max_time_ns = std::strtoull(optarg, nullptr, 10);
+            break;
+        case 'Q':
+            quantum_ns = std::strtoull(optarg, nullptr, 10);
             break;
         case 'B':
             dump_addr_st = std::strtoull(optarg, nullptr, 16);
@@ -420,6 +429,8 @@ void process_arguments(int argc, char *argv[]) {
 					<< "  -H <hex>        tohost address: a write stops the run, 1 = pass\n"
 					<< "                  (default: the tohost symbol of an ELF program, if any)\n"
 					<< "  -M <ns>         stop after this simulated time (timeout)\n"
+					<< "  -Q <ns>         temporal decoupling quantum (default 1000; 0 = synchronise after\n"
+					<< "                  every instruction, slower). Timer interrupts keep their timing\n"
 					<< "Exit codes: 0 pass, 1 test failed (tohost != 1),\n"
 					<< "            2 stopped without a tohost write (with -H), 3 timeout\n";
 			/* getopt also returns '?' for an unknown option (optopt is then set) */

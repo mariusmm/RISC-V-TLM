@@ -12,13 +12,35 @@
 
 namespace riscv_tlm {
 
+    namespace {
+        /**
+         * @brief Quantum keeper whose local quantum never goes past the next scheduled activity
+         *
+         * With a plain quantum an interrupt from a timer is taken up to one quantum late. Ending
+         * the quantum at the next event (a timer deadline, a device poll) lets that event run
+         * at its time, so the CPU takes the interrupt at the same instruction as without
+         * temporal decoupling.
+         */
+        class EventBoundedQuantumKeeper : public tlm_utils::tlm_quantumkeeper {
+        protected:
+            sc_core::sc_time compute_local_quantum() override {
+                sc_core::sc_time quantum = tlm_utils::tlm_quantumkeeper::compute_local_quantum();
+                sc_core::sc_time next_activity = sc_core::sc_time_to_pending_activity();
+                return next_activity < quantum ? next_activity : quantum;
+            }
+        };
+    }
+
     SC_HAS_PROCESS(CPU);
 
     CPU::CPU(sc_core::sc_module_name const &name, bool debug) : sc_module(name), instr_bus("instr_bus"), inst(0), default_time(10, sc_core::SC_NS) {
         perf = Performance::getInstance();
         logger = spdlog::get("my_logger");
 
-        m_qk = new tlm_utils::tlm_quantumkeeper();
+        /* Temporal decoupling when a global quantum is set (-Q): see CPU_thread. Not in a GDB
+           session, which runs the instructions outside any SystemC process (no wait() there) */
+        decoupled = !debug && tlm::tlm_global_quantum::instance().get() > sc_core::SC_ZERO_TIME;
+        m_qk = new EventBoundedQuantumKeeper();
         m_qk->reset();
         mem_intf = nullptr;
         dmi_ptr_valid = false;
@@ -88,6 +110,12 @@ namespace riscv_tlm {
         }
     }
 
+    void CPU::syncLocalTime() {
+        if (decoupled) {
+            m_qk->sync();
+        }
+    }
+
     void CPU::startWfiPacing() {
         wfi_host_start = std::chrono::steady_clock::now();
         wfi_sim_start = sc_core::sc_time_stamp();
@@ -121,16 +149,16 @@ namespace riscv_tlm {
             waitForInterrupt();
 
             /* Fixed instruction time to 10 ns (i.e. 100 MHz) */
-//#define USE_QK
-#ifdef USE_QK
-            // Model time used for additional processing
-            m_qk->inc(default_time);
-            if (m_qk->need_sync()) {
-                m_qk->sync();
+            if (decoupled) [[likely]] {
+                /* Temporal decoupling: the CPU runs ahead of simulated time up to one quantum
+                   (or to the next scheduled event) before it lets the other processes run */
+                m_qk->inc(default_time);
+                if (m_qk->need_sync()) {
+                    m_qk->sync();
+                }
+            } else {
+                sc_core::wait(default_time);
             }
-#else
-            sc_core::wait(default_time);
-#endif
         } // while(1)
     } // CPU_thread
 }

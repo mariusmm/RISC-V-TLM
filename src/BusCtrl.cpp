@@ -24,6 +24,8 @@ namespace riscv_tlm {
 
         cpu_instr_socket.register_get_direct_mem_ptr(this,
                                                      &BusCtrl::instr_direct_mem_ptr);
+        cpu_data_socket.register_get_direct_mem_ptr(this,
+                                                    &BusCtrl::data_direct_mem_ptr);
         memory_socket.register_invalidate_direct_mem_ptr(this,
                                                          &BusCtrl::invalidate_direct_mem_ptr);
     }
@@ -134,8 +136,18 @@ namespace riscv_tlm {
         return memory_socket->get_direct_mem_ptr(gp, dmi_data);
     }
 
+    bool BusCtrl::data_direct_mem_ptr(tlm::tlm_generic_payload &gp,
+                                      tlm::tlm_dmi &dmi_data) {
+        /* The tohost word is in RAM: its write must come through b_transport */
+        if (tohost_enabled) {
+            return false;
+        }
+        return memory_socket->get_direct_mem_ptr(gp, dmi_data);
+    }
+
     void BusCtrl::invalidate_direct_mem_ptr(sc_dt::uint64 start,
                                             sc_dt::uint64 end) {
         cpu_instr_socket->invalidate_direct_mem_ptr(start, end);
+        cpu_data_socket->invalidate_direct_mem_ptr(start, end);
     }
 }

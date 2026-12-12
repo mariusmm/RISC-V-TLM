@@ -123,6 +123,7 @@ namespace riscv_tlm {
         Performance *perf;
         std::shared_ptr<spdlog::logger> logger;
         tlm_utils::tlm_quantumkeeper *m_qk;
+        bool decoupled = false;         /* temporal decoupling (a global quantum is set) */
         Instruction inst;
         sc_core::sc_time default_time;
         sc_core::sc_event irq_event;    /* an interrupt line changed */
@@ -144,6 +145,11 @@ namespace riscv_tlm {
          * @brief Start of the current WFI: host clock and simulated time (for real_time)
          */
         void startWfiPacing();
+
+        /**
+         * @brief Temporal decoupling: bring simulated time to the CPU's local time
+         */
+        void syncLocalTime();
         std::chrono::steady_clock::time_point wfi_host_start;
         sc_core::sc_time wfi_sim_start;
         bool dmi_ptr_valid;
