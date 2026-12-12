@@ -76,6 +76,13 @@ namespace riscv_tlm {
         void loadBinary(const std::string &filename, std::uint64_t address);
 
         /**
+         * @brief Copy bytes (e.g. a generated device tree) to a physical address
+         */
+        void loadData(const std::vector<std::uint8_t> &data, std::uint64_t address, const std::string &what) {
+            write(address, data.data(), data.size(), what);
+        }
+
+        /**
          * @brief Address of the "tohost" symbol of the loaded ELF file, if it has one
          */
         bool getToHostSymbol(std::uint64_t &address) const {

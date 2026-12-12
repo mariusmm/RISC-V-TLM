@@ -19,7 +19,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update -q
-        sudo apt-get install -qy --no-install-recommends cmake ninja-build g++ clang libboost-dev libspdlog-dev
+        sudo apt-get install -qy --no-install-recommends cmake ninja-build g++ clang libboost-dev libspdlog-dev device-tree-compiler
 
     - name: Restore SystemC
       id: systemc-cache

@@ -2,7 +2,9 @@
 # Test the program loaders and the boot registers (linux profile):
 #   - an ELF program (-f), a HEX program (-f) and a raw binary (-l with -s);
 #   - raw binaries loaded with -l file@address;
-#   - a0 = 0 and a1 = the -d address at reset.
+#   - a0 = 0 and a1 = the -d address at reset;
+#   - without -d, the generated device tree: a1 points to it, and dtc (needed) decodes it
+#     without warnings.
 #
 # Usage: ci/run-loader-tests.sh <RISCV_TLM binary>
 # Environment:
@@ -48,5 +50,32 @@ for xlen in 32 64; do
     # Raw image: no entry point, so -s; objcopy -O binary leaves out .bss (the RAM starts at zero)
     check "rv$xlen-raw" "$WORK/rv$xlen-raw.log" -R $xlen -H "$tohost" -s 80000000 \
         -l "$elf.bin@80000000" "${LOADS[@]}"
+
+    # Generated device tree (-O writes a copy, -i adds an initrd)
+    elf=$WORK/fdt_check_rv$xlen.elf
+    log=$WORK/rv$xlen-dtb.log
+    if ! "${PREFIX}gcc" -march=rv${xlen}i_zicsr -mabi=$abi -static -mcmodel=medany -nostdlib -nostartfiles \
+            -T"$ROOT/ci/loader/link.ld" "$ROOT/ci/loader/fdt_check.S" -o "$elf" > "$log" 2>&1; then
+        echo "FAIL  rv$xlen-dtb (build error, see $log)"; status=1; continue
+    fi
+    dtb=$WORK/rv$xlen.dtb
+    rm -f "$dtb"
+    check "rv$xlen-dtb" "$log" -R $xlen -f "$elf" -O "$dtb" -i "$WORK/blob1.bin" -A "console=ttyS0 test=$xlen"
+    if [ $xlen = 64 ]; then mmu=sv39; else mmu=sv32; fi
+    if ! dtc -I dtb -O dts -o "$WORK/rv$xlen.dts" "$dtb" > "$WORK/rv$xlen-dtc.log" 2>&1 \
+            || [ -s "$WORK/rv$xlen-dtc.log" ]; then
+        echo "FAIL  rv$xlen-dtc (dtc errors or warnings, see $WORK/rv$xlen-dtc.log)"; status=1
+    else
+        missing=""
+        for pattern in "riscv,$mmu" "rv${xlen}imac" 'compatible = "ns16550a"' "riscv,plic0" "riscv,clint0" \
+                "test=$xlen" "linux,initrd-start" "riscv,cpu-intc" "memory@80000000"; do
+            grep -qF -- "$pattern" "$WORK/rv$xlen.dts" || missing="$missing '$pattern'"
+        done
+        if [ -n "$missing" ]; then
+            echo "FAIL  rv$xlen-dtc (missing:$missing, see $WORK/rv$xlen.dts)"; status=1
+        else
+            echo "PASS  rv$xlen-dtc"
+        fi
+    fi
 done
 exit $status
