@@ -1369,13 +1369,25 @@ namespace riscv_tlm {
 
             this->logger->debug("{} ns. PC: 0x{:x}. ECALL", sc_core::sc_time_stamp().value(), this->regs->getPC());
 
-            std::cout << std::endl << "ECALL Instruction called, stopping simulation"
-                      << std::endl;
-            this->regs->dump();
-            std::cout << "Simulation time " << sc_core::sc_time_stamp() << "\n";
-            this->perf->dump();
+            /* Bare-metal programs use ECALL to end: show the state (not with an OS, which uses it all the time) */
+            if (this->regs->getProfile() == Profile::Embedded) {
+                std::cout << std::endl << "ECALL Instruction called" << std::endl;
+                this->regs->dump();
+                std::cout << "Simulation time " << sc_core::sc_time_stamp() << "\n";
+                this->perf->dump();
+            }
 
-            this->RaiseException(Exception_cause::CALL_FROM_M_MODE, this->m_instr.to_uint());
+            switch (this->regs->getMode()) {
+                case PrivilegeMode::User:
+                    this->RaiseException(Exception_cause::CALL_FROM_U_MODE);
+                    break;
+                case PrivilegeMode::Supervisor:
+                    this->RaiseException(Exception_cause::CALL_FROM_S_MODE);
+                    break;
+                default:
+                    this->RaiseException(Exception_cause::CALL_FROM_M_MODE);
+                    break;
+            }
 
             return false;
         }
@@ -1556,33 +1568,34 @@ namespace riscv_tlm {
 
 /*********************** Privileged Instructions ******************************/
 
-        bool Exec_MRET() const {
-            unsigned_T new_pc = 0;
+        bool Exec_MRET() {
+            if (this->regs->getMode() != PrivilegeMode::Machine) {
+                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
+                return false;
+            }
 
-            new_pc = this->regs->getCSR(CSR_MEPC);
+            unsigned_T new_pc = this->regs->getCSR(CSR_MEPC);
+            unsigned_T mstatus = this->regs->getCSR(CSR_MSTATUS);
+            auto new_mode = static_cast<PrivilegeMode>((mstatus >> MSTATUS_MPP_SHIFT) & 0x3);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. MRET: PC <- 0x{:x}", sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(), new_pc);
-
+            /* MIE <- MPIE, MPIE <- 1, MPP <- least-privileged mode, MPRV <- 0 if leaving M */
+            if (mstatus & MSTATUS_MPIE) {
+                mstatus |= MSTATUS_MIE;
+            } else {
+                mstatus &= ~static_cast<unsigned_T>(MSTATUS_MIE);
+            }
+            mstatus |= MSTATUS_MPIE;
+            mstatus &= ~static_cast<unsigned_T>(MSTATUS_MPP_MASK);
+            mstatus |= static_cast<unsigned_T>(this->regs->lowestMode()) << MSTATUS_MPP_SHIFT;
+            if (new_mode != PrivilegeMode::Machine) {
+                mstatus &= ~static_cast<unsigned_T>(MSTATUS_MPRV);
+            }
+            this->regs->setCSR(CSR_MSTATUS, mstatus);
+            this->regs->setMode(new_mode);
             this->regs->setPC(new_pc);
 
-            /* Restore mstatus privilege stack per spec:
-             * MIE <- MPIE (unconditional), MPIE <- 1,
-             * MPP <- least-privileged supported mode */
-            unsigned_T csr_temp;
-            csr_temp = this->regs->getCSR(CSR_MSTATUS);
-            if (csr_temp & MSTATUS_MPIE) {
-                csr_temp |= MSTATUS_MIE;
-            } else {
-                csr_temp &= ~MSTATUS_MIE;
-            }
-            csr_temp |= MSTATUS_MPIE;
-            /* MPP <- least-privileged supported mode (M for now)
-             * TODO: when U-mode is implemented, set MPP to 0x0 (U-mode)
-             * instead of 0x3 (M-mode) */
-            csr_temp &= ~(0x3 << 11); /* clear MPP (bits 12:11) */
-            csr_temp |= (0x3 << 11);  /* 0x3 = M-mode */
-            this->regs->setCSR(CSR_MSTATUS, csr_temp);
+            this->logger->debug("{} ns. PC: 0x{:x}. MRET: PC <- 0x{:x}, mode {}", sc_core::sc_time_stamp().value(),
+                                this->regs->getPC(), new_pc, static_cast<int>(new_mode));
 
             return true;
         }
@@ -1607,34 +1620,63 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_SRET() const {
-            unsigned_T new_pc = this->regs->getCSR(CSR_SEPC);
-            unsigned_T sstatus = this->regs->getCSR(CSR_SSTATUS);
+        bool Exec_SRET() {
+            unsigned_T mstatus = this->regs->getCSR(CSR_MSTATUS);
+            PrivilegeMode mode = this->regs->getMode();
 
-            this->logger->debug("{} ns. PC: 0x{:x}. SRET: PC <- 0x{:x}", sc_core::sc_time_stamp().value(),
-                                this->regs->getPC(), new_pc);
-
-            this->regs->setPC(new_pc);
-            /* SSTATUS: SIE = SPIE, SPIE = 1, SPP = 0 */
-            if (sstatus & SSTATUS_SPIE) {
-                sstatus |= SSTATUS_SIE;
-            } else {
-                sstatus &= static_cast<unsigned_T>(~SSTATUS_SIE);
+            /* Illegal without S-mode, in U-mode, and in S-mode when mstatus.TSR = 1 */
+            if (!this->regs->hasSupervisor() || mode == PrivilegeMode::User
+                || (mode == PrivilegeMode::Supervisor && (mstatus & MSTATUS_TSR))) {
+                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
+                return false;
             }
-            sstatus |= SSTATUS_SPIE;
-            sstatus &= static_cast<unsigned_T>(~SSTATUS_SPP);
-            this->regs->setCSR(CSR_SSTATUS, sstatus);
+
+            unsigned_T new_pc = this->regs->getCSR(CSR_SEPC);
+            PrivilegeMode new_mode = (mstatus & MSTATUS_SPP) ? PrivilegeMode::Supervisor : PrivilegeMode::User;
+
+            /* SIE <- SPIE, SPIE <- 1, SPP <- U, MPRV <- 0 */
+            if (mstatus & MSTATUS_SPIE) {
+                mstatus |= MSTATUS_SIE;
+            } else {
+                mstatus &= ~static_cast<unsigned_T>(MSTATUS_SIE);
+            }
+            mstatus |= MSTATUS_SPIE;
+            mstatus &= ~static_cast<unsigned_T>(MSTATUS_SPP);
+            mstatus &= ~static_cast<unsigned_T>(MSTATUS_MPRV);
+            this->regs->setCSR(CSR_MSTATUS, mstatus);
+            this->regs->setMode(new_mode);
+            this->regs->setPC(new_pc);
+
+            this->logger->debug("{} ns. PC: 0x{:x}. SRET: PC <- 0x{:x}, mode {}", sc_core::sc_time_stamp().value(),
+                                this->regs->getPC(), new_pc, static_cast<int>(new_mode));
 
             return true;
         }
 
-        bool Exec_WFI() const {
-            this->logger->debug("{} ns. PC: 0x{:x}. WFI");
+        bool Exec_WFI() {
+            PrivilegeMode mode = this->regs->getMode();
+            unsigned_T mstatus = this->regs->getCSR(CSR_MSTATUS);
+
+            /* Illegal in U-mode, and below M-mode when mstatus.TW = 1 */
+            if (mode == PrivilegeMode::User
+                || (mode != PrivilegeMode::Machine && (mstatus & MSTATUS_TW))) {
+                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
+                return false;
+            }
+
+            this->logger->debug("{} ns. PC: 0x{:x}. WFI", sc_core::sc_time_stamp().value(), this->regs->getPC());
             return true;
         }
 
-        bool Exec_SFENCE() const {
-            this->logger->debug("{} ns. PC: 0x{:x}. SFENCE");
+        bool Exec_SFENCE() {
+            PrivilegeMode mode = this->regs->getMode();
+            /* Illegal in U-mode, and in S-mode when mstatus.TVM = 1 */
+            if (mode == PrivilegeMode::User || !this->regs->hasSupervisor()
+                || (mode == PrivilegeMode::Supervisor && (this->regs->getCSR(CSR_MSTATUS) & MSTATUS_TVM))) {
+                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
+                return false;
+            }
+            this->logger->debug("{} ns. PC: 0x{:x}. SFENCE.VMA", sc_core::sc_time_stamp().value(), this->regs->getPC());
             return true;
         }
 
@@ -1824,10 +1866,10 @@ namespace riscv_tlm {
                     PC_not_affected = false;
                     break;
                 case OP_WFI:
-                    Exec_WFI();
+                    PC_not_affected = Exec_WFI();
                     break;
                 case OP_SFENCE:
-                    Exec_SFENCE();
+                    PC_not_affected = Exec_SFENCE();
                     break;
                 case OP_ADDIW:
                     Exec_ADDIW();
