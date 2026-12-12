@@ -859,7 +859,8 @@ namespace riscv_tlm {
             imm = get_imm_I();
 
             aux = static_cast<std::int32_t>(this->regs->getValue(rs1) & 0xFFFFFFFF);
-            aux = static_cast<std::int32_t>(aux + imm);
+            /* 32-bit sum, wrapping around: computed unsigned (a signed overflow is undefined) */
+            aux = static_cast<std::int32_t>(static_cast<std::uint32_t>(aux) + static_cast<std::uint32_t>(imm));
             calc = static_cast<std::int32_t>(aux);
 
             this->regs->setValue(rd, calc);
@@ -1131,7 +1132,10 @@ namespace riscv_tlm {
             rs2 = this->get_rs2();
 
             shift = this->regs->getValue(rs2) & 0x1F;
-            calc = static_cast<std::int32_t>(this->regs->getValue(rs1) & 0xFFFFFFFF) << shift;
+            /* Shift the 32-bit value unsigned (shifting a negative value is undefined in C++17),
+               then sign-extend the 32-bit result */
+            calc = static_cast<unsigned_T>(static_cast<std::int32_t>(
+                    static_cast<std::uint32_t>(this->regs->getValue(rs1)) << shift));
 
             this->regs->setValue(rd, calc);
 
@@ -1196,7 +1200,8 @@ namespace riscv_tlm {
             rs1 = this->get_rs1();
             rs2 = this->get_rs2();
 
-            calc = static_cast<signed_T>(this->regs->getValue(rs1)) + static_cast<signed_T>(this->regs->getValue(rs2));
+            /* Unsigned: wraps around by definition (a signed overflow is undefined in C++) */
+            calc = static_cast<signed_T>(this->regs->getValue(rs1) + this->regs->getValue(rs2));
 
             this->regs->setValue(rd, calc);
 
@@ -1215,7 +1220,8 @@ namespace riscv_tlm {
             rs1 = this->get_rs1();
             rs2 = this->get_rs2();
 
-            calc = static_cast<signed_T>(this->regs->getValue(rs1)) - static_cast<signed_T>(this->regs->getValue(rs2));
+            /* Unsigned: wraps around by definition (a signed overflow is undefined in C++) */
+            calc = static_cast<signed_T>(this->regs->getValue(rs1) - this->regs->getValue(rs2));
             this->regs->setValue(rd, calc);
 
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SUB: x{:d} - x{:d} -> x{:d}(0x{:x})",
