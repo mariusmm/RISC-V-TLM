@@ -5,7 +5,6 @@ signed-integer-overflow:::Exec_ADD(
 signed-integer-overflow:::Exec_SUB(
 signed-integer-overflow:::Exec_ADDIW(
 signed-integer-overflow:::Exec_C_ADDIW(
-signed-integer-overflow:::Exec_M_MUL(
 signed-integer-overflow:::Exec_M_DIV(
 signed-integer-overflow:::Exec_M_REM(
 shift-base:::Exec_SLLW(

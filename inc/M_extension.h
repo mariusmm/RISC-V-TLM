@@ -136,22 +136,25 @@ namespace riscv_tlm {
         void Exec_M_MUL() const {
             unsigned int rd, rs1, rs2;
             signed_T multiplier, multiplicand;
-            std::int64_t result;
+            signed_T result;
 
             rd = this->get_rd();
             rs1 = this->get_rs1();
             rs2 = this->get_rs2();
 
-            multiplier = static_cast<std::int64_t>(this->regs->getValue(rs1));
+            multiplier = static_cast<signed_T>(this->regs->getValue(rs1));
             multiplicand = static_cast<signed_T>(this->regs->getValue(rs2));
-            result = static_cast<std::int64_t>(multiplier * multiplicand);
+            /* MUL keeps the low XLEN bits of the product, the same for signed and unsigned
+               operands: multiply unsigned, where wrapping around is defined (a signed
+               product that overflows is undefined behaviour in C++) */
+            result = static_cast<signed_T>(static_cast<unsigned_T>(multiplier) * static_cast<unsigned_T>(multiplicand));
 
-            this->regs->setValue(rd, static_cast<signed_T>(result));
+            this->regs->setValue(rd, result);
 
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. M.MUL: x{:d}({:d}) * x{:d}({:d}) -> x{:d}({:d})",
                                           sc_core::sc_time_stamp().value(),
                                           this->regs->getPC(),
-                                          rs1, rs2, multiplier, multiplicand, rd, result);
+                                          rs1, multiplier, rs2, multiplicand, rd, result);
         }
 
         void Exec_M_MULH() const;
