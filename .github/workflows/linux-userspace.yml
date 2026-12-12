@@ -1,0 +1,62 @@
+name: Linux user space
+
+# Boots a Buildroot user space (busybox, glibc) to the login prompt, logs in and powers off.
+# Building Buildroot takes about an hour, so this does not run on every pull request: it runs
+# every night, by hand, and on pull requests that change its configuration. The images are
+# cached, keyed by the versions and the ci/linux files.
+
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ci/linux/buildroot.config
+      - ci/linux/kernel-rootfs.config
+      - ci/linux/login-test.sh
+      - .github/workflows/linux-userspace.yml
+
+concurrency:
+  group: linux-userspace-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  login:
+    name: Buildroot login (RV64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      OPENSBI_VERSION: 1.8.1
+      LINUX_VERSION: 6.12.121
+      BUILDROOT_VERSION: 2026.02.3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Install the Linux cross compiler, kernel and Buildroot build tools
+        run: >
+          sudo apt-get install -qy --no-install-recommends gcc-riscv64-linux-gnu flex bison bc
+          build-essential patch cpio unzip rsync file wget python3
+      - name: Build the simulator
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Restore the OpenSBI, Linux and Buildroot images
+        id: images
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/linux-buildroot/fw_jump.bin
+            build/linux-buildroot/Image
+          key: linux-buildroot-${{ env.OPENSBI_VERSION }}-${{ env.LINUX_VERSION }}-${{ env.BUILDROOT_VERSION }}-${{ hashFiles('ci/linux/build.sh', 'ci/linux/kernel.config', 'ci/linux/kernel-rootfs.config', 'ci/linux/buildroot.config') }}
+      - name: Build OpenSBI, Buildroot and Linux
+        if: steps.images.outputs.cache-hit != 'true'
+        run: ROOTFS=buildroot ci/linux/build.sh build/linux-buildroot
+      - name: Boot, log in and power off
+        run: ci/linux/login-test.sh build/RISCV_TLM build/linux-buildroot
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-userspace-logs
+          path: |
+            build/linux-buildroot/*.log

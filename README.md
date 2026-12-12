@@ -4,7 +4,10 @@
 
 
 This is another RISC-V ISA simulator, this is coded in SystemC + TLM-2.
-It supports RV32IMAC and RV64IMAC Instruction set.
+It supports RV32IMAC and RV64IMAC Instruction set (with Zicsr and Zifencei), in two profiles:
+* `embedded` (default): M-mode only, for bare-metal programs and RTOSes such as FreeRTOS;
+* `linux`: M/S/U modes, Sv32/Sv39 virtual memory, CLINT, PLIC and an NS16550A UART. OpenSBI and Linux boot on it, up to
+  a Buildroot (busybox) login prompt. See [Linux](#linux).
 
 [![CI](https://github.com/mariusmm/RISC-V-TLM/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mariusmm/RISC-V-TLM/actions/workflows/ci.yml)
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/0f7ccc8435f14ce2b241b3bfead772a2)](https://www.codacy.com/gh/mariusmm/RISC-V-TLM/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=mariusmm/RISC-V-TLM&amp;utm_campaign=Badge_Grade)
@@ -32,10 +35,12 @@ Table of Contents
       * [Docker container](./README.md#docker-container)
          * [How to use Docker](./README.md#how-to-use-docker)
       * [Test](./README.md#test)
+         * [Continuous integration](./README.md#continuous-integration)
          * [C code](./README.md#c-code)
          * [FreeRTOS](./README.md#freertos)
+         * [Linux](./README.md#linux)
       * [Documentation](./README.md#documentation)
-         * [Publications](./README.md#publications)
+      * [Publications](./README.md#publications)
       * [Contribute](./README.md#contribute)
       * [Authors and credits](./README.md#Authors-and-credits)
       * [License](./README.md#license)
@@ -47,28 +52,36 @@ Table of Contents
 ## Description
 
 Brief description of the modules:
-* CPU: Top entity that includes all other modules.
-* Memory: Memory highly based on TLM-2 example with read file capability
-* Registers: Implements the register file, PC register & CSR registers
+* CPU: Top entity that includes all other modules (CPURV32 and CPURV64). It fetches, executes, takes interrupts and,
+  after a `WFI`, waits for the next interrupt.
+* Memory: Main memory, highly based on the TLM-2 example. It loads ELF, Intel HEX and raw binary files.
+* Registers: Implements the register file, PC register & CSR registers, the privilege mode, traps and interrupts
 * Instruction: Decodes instruction type and keeps instruction field
 * BASE_ISA: Executes Base ISA, Zifencei (FENCE.I) and Zicsr. Misaligned load/store raise traps (LOAD_ADDR_MISALIGN / STORE_AMO_ADDR_MISALIGN) per RISC-V option.
   * C_extension: Decodes & Executes Compressed instructions (C extension)
   * M_extension: Decodes & Executes Multiplication and Division instructions (M extension)
   * A_extension: Decodes & Executes Atomic instructions (A extension)
+* MMU: Sv32 (RV32) and Sv39 (RV64) address translation, `linux` profile
 * Simulator: Top-level entity that builds & starts the simulation
-* BusCtrl: Simple bus manager
-* Trace: Simple trace peripheral
-* Timer: Simple IRQ programable real-time counter peripheral
+* BusCtrl: Address decoder; also the test device (power off and reboot) of the `linux` profile
+* Trace: Simple trace peripheral (`embedded` profile)
+* Timer: Simple IRQ programable real-time counter peripheral (`embedded` profile)
+* CLINT: Machine timer and software interrupts (`linux` profile)
+* PLIC: Platform-level interrupt controller, M-mode and S-mode contexts (`linux` profile)
+* UART: NS16550A, the console on stdin/stdout (`linux` profile)
+* DeviceTree: Generates the device tree of the `linux` platform
 * Debug: GDB server for remote debugging (Beta)
 
 Helper classes:
 * Performance: Performance indicators stores here (singleton class)
-* Log: Log class to log them all (singleton class)
+* Logging uses [spdlog](https://github.com/gabime/spdlog).
 
-Current performance is about 3.000.000 instructions / sec in a Intel Core
-i5-5200<span>@</span>2.2Ghz and about 4.500.000 instructions / sec in a Intel Core i7-8550U<span>@</span>1.8Ghz.
+Current performance is about 7.000.000 instructions / sec running FreeRTOS, and about 4.500.000 instructions / sec
+booting Linux, on an AMD Ryzen 5 7530U. Older figures: about 3.000.000 instructions / sec on an Intel Core
+i5-5200<span>@</span>2.2Ghz and about 4.500.000 instructions / sec on an Intel Core i7-8550U<span>@</span>1.8Ghz.
 
-Trace perihperal creates a xterm window where it prints out all received data. 
+The Trace peripheral creates an xterm window where it prints out all received data (or prints to the console when
+there is no display, or with `-c`). 
 
 ### Structure
 ![Modules' hierarchy](doc/Hierarchy.png)
@@ -101,33 +114,60 @@ An access to any other address raises an access fault (instruction 1, load 5, st
 
 
 ## TODO
-This is a preliminar and incomplete version.
+Done:
+- [x] RV32IMAC and RV64IMAC, with Zicsr and Zifencei
+- [x] CSRs as XLEN-wide registers, with access checks (privilege, read-only, counter enables)
+- [x] Privilege modes M, S and U, trap delegation, S-mode CSRs (`linux` profile)
+- [x] Virtual memory: Sv32 and Sv39
+- [x] Interrupts: CLINT (timer, software) and PLIC (external, M and S contexts); `WFI` waits for an interrupt
+- [x] Peripherals: debug/trace module similar to ARM's ITM, legacy timer, NS16550A UART, test device (power off)
+- [x] ELF, Intel HEX and raw binary loading; reset PC and boot registers (hart ID, device tree)
+- [x] Generated device tree
+- [x] Boot Linux: OpenSBI, Linux 6.12, a small `/init`, and a Buildroot (busybox) user space with a login prompt
+- [x] Two profiles: `embedded` (M-mode only) and `linux`
+- [x] 64-bit architecture (RV64I)
+- [x] Debug capabilities (GDB server)
+- [x] Continuous integration on every pull request: riscv-tests, riscv-arch-test, example programs, sanitizers, Linux boot
+- [x] SystemC 3 (3.0.3)
 
-Task to do:
-- [x] Implement all missing instructions (Execute)
-- [x] Implement CSRs ~~(where/how?)~~
-- [ ] Add full support to read file with memory contents (to memory.h)
-   - [ ] .elf files
-   - [x] .hex files (only partial .hex support)
-- [ ]  Connect some TLM peripherals
-     - [x] Debug module similiar to ARM's ITM
-     - [ ] Some standard UART model
-     - [ ] ...
-- [ ] Implement interrupts
-     - [x] implement timer (mtimecmp) & timer interrupt  
-     - [ ] generic IRQ comtroller
-- [x] Test, test, test & test. I'm sure there are a ~~lot of~~ some bugs in the code
-     - [x] riscv-test almost complete (see [Test](https://github.com/mariusmm/RISC-V-TLM/wiki/Tests))
-     - [x] riscv-compliance 
-* [ ] Improve structure and modules hierarchy
-* [X] Add 64 architecture (RV64I)
-* [x] Debug capabilities
-* [ ] Add [Trace v2.0](https://github.com/riscv-non-isa/riscv-trace-spec) support
-* [x] Support to SystemC 3.0.0
+To do:
+- [ ] F and D extensions (single and double precision floating point): needed for standard `rv64gc` Linux user space
+  ([#45](https://github.com/mariusmm/RISC-V-TLM/issues/45))
+- [ ] Linux on RV32 (the model supports Sv32; no RV32 kernel and user space in the scripts yet)
+- [ ] CI: nightly jobs and more riscv-tests ([#48](https://github.com/mariusmm/RISC-V-TLM/issues/48))
+- [ ] PMP checks (the registers exist; the checks are not modelled)
+- [ ] Misaligned loads and stores in hardware or emulated (today they trap, which the specification allows)
+- [ ] Trigger module (`tselect`, `tdata1`–`3`) for hardware breakpoints
+- [ ] More than one hart (SMP)
+- [ ] Improve structure and modules hierarchy
+- [ ] Add [Trace v2.0](https://github.com/riscv-non-isa/riscv-trace-spec) support
+
+The known deviations from the specifications and the tests that show them are listed in
+[doc/SPEC_COMPLIANCE.md](doc/SPEC_COMPLIANCE.md).
 
 ## Compile
 In order to compile the project you need SystemC installed in your system (the CI and the Docker image use SystemC 3.0.3, the latest release), and Boost Library Headers.
 
+The quickest way, on Debian or Ubuntu (what the CI does):
+```sh
+sudo apt install cmake ninja-build g++ libboost-dev libspdlog-dev device-tree-compiler
+# SystemC, built with CMake and C++17
+curl -sSL https://github.com/accellera-official/systemc/archive/refs/tags/3.0.3.tar.gz | tar xz
+cmake -S systemc-3.0.3 -B systemc-3.0.3/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+      -DCMAKE_INSTALL_PREFIX=$HOME/systemc-3.0.3
+cmake --build systemc-3.0.3/build && cmake --install systemc-3.0.3/build
+export SYSTEMC_HOME=$HOME/systemc-3.0.3
+# The simulator
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+build/RISCV_TLM -c -f program.elf
+# Build and run the example programs in tests/ (needs the cross-compiler, see below)
+ci/run-smoke-tests.sh build/RISCV_TLM
+```
+Without `SYSTEMC_HOME`, CMake also finds a SystemC build in `systemc-<version>/build` inside the source tree.
+`device-tree-compiler` is only needed by the loader tests.
+
+The older, manual way (spdlog from the git submodule):
 ```sh
 # Following Environment are needed to configure the project
 export SYSTEMC_HOME=<Path to SystemC Library Installation>
@@ -153,16 +193,7 @@ cd ..
 export SPDLOG_HOME=$PWD/spdlog/install
 ```
 
-Then, you need to modifiy your LD_LIBRARY_PATH environtment variable to add
-path systemc library. In my case:
-```sh
-export LD_LIBRARY_PATH=/home/marius/Work/RiscV/code/systemc-2.3.2/lib-linux64
-```
-
-And then you can execute the simulator:
-```sh
-./RISCV_TLM asm/BasicLoop.hex
-```
+If the SystemC library is not found at run time, add its `lib` directory to `LD_LIBRARY_PATH`.
 
 ### Using cmake
 
@@ -213,7 +244,7 @@ make
 
 -P profile: the simulated platform.
 * `embedded` (default): M-mode only. The model for bare-metal programs and RTOSes such as FreeRTOS; `mstatus.MPP` always reads M and `misa` has no S or U.
-* `linux`: M, S and U privilege modes, as an operating system needs. The work to boot Linux (MMU, platform devices) builds on this profile.
+* `linux`: M, S and U privilege modes, Sv32/Sv39 virtual memory, CLINT, PLIC, UART and the test device, RAM at 0x80000000. OpenSBI and Linux boot on it (see [Linux](#linux)).
 
 -T dump the signature region (riscv-arch-test) at the end of the simulation
 
@@ -227,7 +258,11 @@ Without a `DISPLAY` (e.g. in CI) the Trace peripheral always writes to stdout
 Exit codes: 0 pass (or normal end), 1 test failed (`tohost` != 1), 2 stopped without a write to `tohost` (with -H), 3 timeout
 
 ## Cross-compiler
-It is possible to use gcc as risc-v compiler. Follow the instructions (from https://github.com/riscv/riscv-gnu-toolchain):
+The tests and examples use the bare-metal [xPack RISC-V GCC](https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases)
+(`riscv-none-elf-`, with newlib and multilibs for RV32 and RV64); just extract it and add its `bin` directory to `PATH`.
+The Linux scripts use the distribution's `riscv64-linux-gnu-` toolchain (`sudo apt install gcc-riscv64-linux-gnu`).
+
+You can also build the toolchain yourself (from https://github.com/riscv/riscv-gnu-toolchain):
 ~~~sh
 git clone --recursive https://github.com/riscv/riscv-gnu-toolchain
 cd riscv-gnu-toolchain
@@ -249,7 +284,7 @@ It is possible to debug an application running in RISC-V-TLM simulator.
 It is tested with riscv32-unknown-elf-gdb version 8.3.0.20190516-git and eclipse.
 Configure a "C/C++ Remote Application" debug configuration as the figure
 
-![Modules' hierarchy](doc/DebugConfiguration.png)
+![Debug configuration](doc/DebugConfiguration.png)
  
 gdbinit.txt file must contain: 
 
@@ -262,48 +297,21 @@ With this configuration, eclipse debuggins is almost normal (I experienced some 
 
 ## Docker container
 
-There is a Docker container available with the latest release at https://hub.docker.com/r/mariusmm/riscv-tlm. 
-This container has RISCV-TLM already build at /usr/src/riscv64/RISCV-TLM directory.
+The `Dockerfile` builds an image with SystemC 3.0.3, the simulator and a RISC-V cross-compiler
+(`riscv64-unknown-elf-gcc`), from the source tree it is built in. CI checks that it builds on every pull request.
 
 ### How to use Docker
 ```sh
-docker pull mariusmm/riscv-tlm
-docker run -v <path_to_RISCV-V-TLM>/:/tmp -u $UID -e DISPLAY=$DISPLAY --volume="/tmp/.X11-unix:/tmp/.X11-unix:rw"  -it mariusmm/riscv-tlm /bin/bash
-
-./RISC-V-TLM/build/RISCV_TLM /tmp/<your_hex_file>
+docker build -t riscv-tlm .
+# Run a program from the host (here in the current directory)
+docker run --rm -v $PWD:/work -u $UID riscv-tlm RISCV_TLM -c -f /work/program.elf
+# Or work inside the container: the simulator is RISCV_TLM (on the PATH), the sources are in /usr/src/RISC-V-TLM
+docker run --rm -it -v $PWD:/work -u $UID riscv-tlm bash
 ```
+To see the Trace peripheral's xterm instead of `-c`, also pass the display:
+`-e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix:rw`.
 
-or you can call binary inside docker image directly:
-
-```sh
-docker run -v <path_to_RISCV-V-TLM>/:/tmp -u $UID -e DISPLAY=$DISPLAY --volume="/tmp/.X11-unix:/tmp/.X11-unix:rw"  -it mariusmm/riscv-tlm /usr/src/riscv64/RISC-V-TLM/RISCV_TLM /tmp/<your_hex_file>
-```
-
-I'm using docker image [zmors/riscv_gcc](https://hub.docker.com/r/zmors/riscv_gcc) to have a cross-compiler,  I'm using both docker images this way:
-
-```sh
-# console1:
-docker run -v /tmp:/PRJ -it zmors/riscv_gcc:1  bash
-
-# cd /PRJ/func3
-# make
-
-# console2:
-docker run -v /tmp:/tmp -u $UID -e DISPLAY=$DISPLAY --volume="/tmp/.X11-unix:/tmp/.X11-unix:rw" -it mariusmm/riscv-tlm /bin/bash
-
-# Run following commands as root/su user
-cd /usr/src/riscv64/RISC-V-TLM/ 
-./RISCV-TLM /tmp/file.hex
-# ...
-```
-
-or 
-
-```sh
-# ...
-# console 2:
-docker run -v /tmp/tmp -it  mariusmm/riscv-tlm /usr/src/riscv64/RISC-V-TLM/RISCV_TLM /tmp/file.hex
-```
+An older image is available at https://hub.docker.com/r/mariusmm/riscv-tlm.
 
 Performance is not affected by running the simulator inside the container
 
@@ -321,6 +329,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 | Example programs | the programs in `tests/` build, run and print the expected output (`ci/run-smoke-tests.sh`) |
 | Sanitizers | riscv-tests and riscv-arch-test on an ASan + UBSan build |
 | Linux boot | OpenSBI and Linux boot to `/init`, which powers off; then commands are typed at its shell (`ci/linux/`) |
+| Linux user space (nightly, separate workflow) | a Buildroot user space boots to `login:`; root logs in, runs commands and powers off (`ci/linux/login-test.sh`) |
 | Docker image | the image builds from the pull request's code |
 
 Tests that fail today are listed in `ci/riscv-tests/xfail-*.txt` and `ci/arch-test/xfail-*.txt`, and known sanitizer findings in
@@ -385,6 +394,20 @@ The boot to `/init` takes about 6 seconds. When Linux powers off (through SBI an
 `WFI` stops fetching until an interrupt is pending and enabled in `mie` (in both profiles). In the `linux` profile the
 idle time then runs at the host's pace, not faster: an idle shell hardly uses the host CPU, and `sleep 1` takes about one
 second. Busy code still runs as fast as the simulator can.
+
+#### Buildroot user space (login prompt)
+With `ROOTFS=buildroot`, `build.sh` also builds a Buildroot 2026.02 user space (busybox, glibc, `rv64imac`/`lp64` soft
+float; `ci/linux/buildroot.config`) and builds it into the kernel, with the options in `ci/linux/kernel-rootfs.config`. The
+first build takes 30 to 60 minutes, because Buildroot builds its own toolchain. It also needs
+`sudo apt install build-essential patch cpio unzip rsync file wget python3`.
+```sh
+ROOTFS=buildroot ci/linux/build.sh build/linux-buildroot
+ci/linux/run.sh build/RISCV_TLM build/linux-buildroot -A "console=ttyS0 earlycon=sbi"   # log in as root, no password
+ci/linux/login-test.sh build/RISCV_TLM build/linux-buildroot   # what the nightly CI job runs
+```
+The `login:` prompt appears after about 30 seconds. `poweroff` stops the services and ends the simulation with exit
+code 0. The workflow `.github/workflows/linux-userspace.yml` runs this every night, by hand, and on pull requests that
+change the Buildroot configuration.
 
 ## Documentation
 * [doc/SPEC_COMPLIANCE.md](doc/SPEC_COMPLIANCE.md): what is implemented, per profile, and the known deviations from the

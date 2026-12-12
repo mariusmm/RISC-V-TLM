@@ -33,7 +33,8 @@ about 7 million instructions per second.
 Other tests:
 - loader and device tree: 10 of 10;
 - UART: 4 of 4;
-- Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes.
+- Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes;
+- Linux user space (RV64, nightly): the Buildroot user space boots to `login:` in about 30 s, and the login test passes.
 
 ## Running the tests
 
@@ -58,6 +59,8 @@ ci/run-smoke-tests.sh build/RISCV_TLM
 # Linux (see the README, section "Linux")
 ci/linux/build.sh build/linux
 ci/linux/boot-test.sh build/RISCV_TLM build/linux
+ROOTFS=buildroot ci/linux/build.sh build/linux-buildroot
+ci/linux/login-test.sh build/RISCV_TLM build/linux-buildroot
 ```
 
 Each script prints one line per test, and a summary. It ends with an error on a new failure, and also when a test in a
