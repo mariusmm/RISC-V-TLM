@@ -144,12 +144,17 @@ jobs:
       - run: chmod +x build/RISCV_TLM
       - name: Run example programs
         run: ci/run-smoke-tests.sh build/RISCV_TLM
+      - name: Run loader tests (ELF, HEX, raw binaries, boot registers)
+        if: success() || failure()
+        run: ci/run-loader-tests.sh build/RISCV_TLM
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: smoke-logs
-          path: build/smoke/*.log
+          path: |
+            build/smoke/*.log
+            build/loader/*.log
 
   sanitizers:
     name: Sanitizers (ASan + UBSan)
@@ -207,6 +212,9 @@ jobs:
           PROFILE: linux
           VM_SUITES: ui um ua uc
         run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 ui um ua uc mi si
+      - name: Loader tests
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ci/run-loader-tests.sh build/RISCV_TLM
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -215,6 +223,7 @@ jobs:
           path: |
             build/riscv-tests/**/*.log
             build/arch-test/**/*.log
+            build/loader/*.log
 
   docker:
     name: Docker image

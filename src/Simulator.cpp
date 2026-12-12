@@ -10,6 +10,8 @@
 #include "systemc"
 
 #include <csignal>
+#include <utility>
+#include <vector>
 #include <unistd.h>
 #include <chrono>
 #include <cstdint>
@@ -39,6 +41,12 @@ riscv_tlm::Profile profile_opt = riscv_tlm::Profile::Embedded;
 std::uint64_t ram_base_opt = 0;
 bool ram_base_set = false;
 std::uint64_t ram_size_opt = 0;
+/* Raw binaries to load (-l file@address), reset PC (-s), device tree address for a1 (-d) */
+std::vector<std::pair<std::string, std::uint64_t>> raw_loads;
+bool start_pc_set = false;
+std::uint64_t start_pc_opt = 0;
+bool dtb_set = false;
+std::uint64_t dtb_address_opt = 0;
 
 /* Exit codes, so that scripts and CI can tell the result of a run */
 constexpr int EXIT_PASS = 0;
@@ -71,7 +79,24 @@ public:
 		                         : (linux_profile ? 128ULL << 20 : riscv_tlm::Memory::DEFAULT_SIZE);
 
 		MainMemory = new riscv_tlm::Memory("Main_Memory", filename, ram_base, ram_size);
-		start_PC = MainMemory->getPCfromHEX();
+		for (const auto &[file, address] : raw_loads) {
+			MainMemory->loadBinary(file, address);
+		}
+		/* Reset PC: -s, else the entry point of the -f file, else the start of the RAM */
+		if (start_pc_set) {
+			start_PC = start_pc_opt;
+		} else if (!filename.empty()) {
+			start_PC = MainMemory->getEntryPoint();
+		} else {
+			start_PC = ram_base;
+		}
+		/* riscv-tests: an ELF file with a "tohost" symbol ends the run when it is written */
+		std::uint64_t elf_tohost;
+		if (!tohost_enabled && MainMemory->getToHostSymbol(elf_tohost)) {
+			tohost_enabled = true;
+			tohost_address = elf_tohost;
+			std::cout << "tohost at 0x" << std::hex << tohost_address << std::dec << " (ELF symbol)" << std::endl;
+		}
 
         cpu_type = cpu_type_m;
 
@@ -80,6 +105,9 @@ public:
                                          ram_base + ram_size);
         } else {
             cpu = new riscv_tlm::CPURV64("cpu", start_PC, debug_session, profile_opt, ram_base + ram_size);
+        }
+        if (dtb_set) {
+            cpu->setBootArguments(0, dtb_address_opt);
         }
 
 		Bus = new riscv_tlm::BusCtrl("BusCtrl");
@@ -192,7 +220,7 @@ void process_arguments(int argc, char *argv[]) {
 	debug_session = false;
     cpu_type_opt = riscv_tlm::RV32;
 
-	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:P:m:b:?")) != -1) {
+	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:P:m:b:l:s:d:?")) != -1) {
 		switch (c) {
 		case 'D':
 			debug_session = true;
@@ -220,6 +248,25 @@ void process_arguments(int argc, char *argv[]) {
         case 'b':
             ram_base_opt = std::strtoull(optarg, nullptr, 16);
             ram_base_set = true;
+            break;
+        case 'l': {
+            /* file@address */
+            std::string arg(optarg);
+            auto at = arg.rfind('@');
+            if (at == std::string::npos || at == 0 || at + 1 == arg.size()) {
+                std::cerr << "Use -l file@address (hex), not '" << arg << "'" << std::endl;
+                exit(EXIT_FAILURE);
+            }
+            raw_loads.emplace_back(arg.substr(0, at), std::strtoull(arg.c_str() + at + 1, nullptr, 16));
+            break;
+        }
+        case 's':
+            start_pc_opt = std::strtoull(optarg, nullptr, 16);
+            start_pc_set = true;
+            break;
+        case 'd':
+            dtb_address_opt = std::strtoull(optarg, nullptr, 16);
+            dtb_set = true;
             break;
         case 'P':
             if (strcmp(optarg, "embedded") == 0) {
@@ -281,7 +328,11 @@ void process_arguments(int argc, char *argv[]) {
             }
             break;
 		case '?':
-			std::cout << "Usage: ./RISCV_TLM [options] filename.hex\n"
+			std::cout << "Usage: ./RISCV_TLM [options] program.(elf|hex)\n"
+					<< "  -f <file>       program to run: ELF or Intel HEX (detected from the content)\n"
+					<< "  -l <file>@<hex> load a raw binary at an address (repeatable)\n"
+					<< "  -s <hex>        reset PC (default: entry point of the program, else the RAM base)\n"
+					<< "  -d <hex>        device tree address: a0 = 0 (hart ID) and a1 = this address at reset\n"
 					<< "  -D              start a GDB debug session\n"
 					<< "  -L <level>      log level (0..3) to newlog.txt\n"
 					<< "  -R <32|64>      CPU type (default 32)\n"
@@ -293,6 +344,7 @@ void process_arguments(int argc, char *argv[]) {
 					<< "  -B <hex>/-E <hex> signature region start/end\n"
 					<< "  -c              console mode: Trace to stdout, no prompt at the end\n"
 					<< "  -H <hex>        tohost address: a write stops the run, 1 = pass\n"
+					<< "                  (default: the tohost symbol of an ELF program, if any)\n"
 					<< "  -M <ns>         stop after this simulated time (timeout)\n"
 					<< "Exit codes: 0 pass, 1 test failed (tohost != 1),\n"
 					<< "            2 stopped without a tohost write (with -H), 3 timeout\n";
@@ -303,12 +355,12 @@ void process_arguments(int argc, char *argv[]) {
 		}
 	}
 
-	if (filename.empty()) {
-		if (optind >= argc) {
-			std::cerr << "No input file. Use -? for help" << std::endl;
-			exit(EXIT_FAILURE);
-		}
+	if (filename.empty() && optind < argc) {
 		filename = std::string(argv[optind]);
+	}
+	if (filename.empty() && raw_loads.empty()) {
+		std::cerr << "No input file. Use -? for help" << std::endl;
+		exit(EXIT_FAILURE);
 	}
 
 	std::cout << "file: " << filename << '\n';
