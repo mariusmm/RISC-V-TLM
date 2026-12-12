@@ -23,6 +23,7 @@
 #include "CLINT.h"
 #include "UART.h"
 #include "PLIC.h"
+#include "DeviceTree.h"
 #include "Debug.h"
 
 #include "spdlog/spdlog.h"
@@ -50,6 +51,10 @@ bool start_pc_set = false;
 std::uint64_t start_pc_opt = 0;
 bool dtb_set = false;
 std::uint64_t dtb_address_opt = 0;
+/* linux profile, generated device tree: kernel command line (-A), initrd (-i), copy to a file (-O) */
+std::string bootargs_opt = "console=ttyS0 earlycon=sbi";
+std::string initrd_file;
+std::string dtb_out_file;
 
 /* Exit codes, so that scripts and CI can tell the result of a run */
 constexpr int EXIT_PASS = 0;
@@ -77,6 +82,41 @@ public:
     riscv_tlm::peripherals::UART *uart;
     riscv_tlm::peripherals::PLIC *plic;
 
+	/*
+	 * linux profile without -d: build the device tree from the configuration and put it 2 MiB
+	 * below the end of the RAM (8-byte aligned), with the initrd (-i) just below it
+	 */
+	void loadDeviceTree(std::uint64_t ram_base, std::uint64_t ram_size, unsigned int xlen) {
+		riscv_tlm::DeviceTreeConfig config;
+		config.xlen = xlen;
+		config.ram_base = ram_base;
+		config.ram_size = ram_size;
+		config.bootargs = bootargs_opt;
+		std::uint64_t dtb_address = ram_base + ram_size - (2ULL << 20);
+		if (!initrd_file.empty()) {
+			std::ifstream file(initrd_file, std::ios::binary | std::ios::ate);
+			if (!file) {
+				std::cerr << "Cannot open " << initrd_file << std::endl;
+				exit(EXIT_FAILURE);
+			}
+			auto size = static_cast<std::uint64_t>(file.tellg());
+			config.has_initrd = true;
+			config.initrd_start = (dtb_address - size) & ~static_cast<std::uint64_t>(0xFFF);
+			config.initrd_end = config.initrd_start + size;
+			MainMemory->loadBinary(initrd_file, config.initrd_start);
+		}
+		std::vector<std::uint8_t> dtb = riscv_tlm::buildDeviceTree(config);
+		MainMemory->loadData(dtb, dtb_address, "device tree");
+		std::cout << "Device tree at 0x" << std::hex << dtb_address << std::dec << " (" << dtb.size()
+		          << " bytes)" << std::endl;
+		if (!dtb_out_file.empty()) {
+			std::ofstream out(dtb_out_file, std::ios::binary);
+			out.write(reinterpret_cast<const char *>(dtb.data()), static_cast<std::streamsize>(dtb.size()));
+		}
+		dtb_set = true;
+		dtb_address_opt = dtb_address;
+	}
+
 	explicit Simulator(sc_core::sc_module_name const &name, riscv_tlm::cpu_types_t cpu_type_m): sc_module(name) {
 		std::uint64_t start_PC;
 		bool linux_profile = profile_opt == riscv_tlm::Profile::Linux;
@@ -87,6 +127,9 @@ public:
 		MainMemory = new riscv_tlm::Memory("Main_Memory", filename, ram_base, ram_size);
 		for (const auto &[file, address] : raw_loads) {
 			MainMemory->loadBinary(file, address);
+		}
+		if (linux_profile && !dtb_set) {
+			loadDeviceTree(ram_base, ram_size, cpu_type_m == riscv_tlm::RV64 ? 64 : 32);
 		}
 		/* Reset PC: -s, else the entry point of the -f file, else the start of the RAM */
 		if (start_pc_set) {
@@ -238,7 +281,7 @@ void process_arguments(int argc, char *argv[]) {
 	debug_session = false;
     cpu_type_opt = riscv_tlm::RV32;
 
-	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:P:m:b:l:s:d:?")) != -1) {
+	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:P:m:b:l:s:d:A:i:O:?")) != -1) {
 		switch (c) {
 		case 'D':
 			debug_session = true;
@@ -285,6 +328,15 @@ void process_arguments(int argc, char *argv[]) {
         case 'd':
             dtb_address_opt = std::strtoull(optarg, nullptr, 16);
             dtb_set = true;
+            break;
+        case 'A':
+            bootargs_opt = optarg;
+            break;
+        case 'i':
+            initrd_file = optarg;
+            break;
+        case 'O':
+            dtb_out_file = optarg;
             break;
         case 'P':
             if (strcmp(optarg, "embedded") == 0) {
@@ -351,6 +403,10 @@ void process_arguments(int argc, char *argv[]) {
 					<< "  -l <file>@<hex> load a raw binary at an address (repeatable)\n"
 					<< "  -s <hex>        reset PC (default: entry point of the program, else the RAM base)\n"
 					<< "  -d <hex>        device tree address: a0 = 0 (hart ID) and a1 = this address at reset\n"
+					<< "                  (linux profile without -d: a device tree is generated near the end of the RAM)\n"
+					<< "  -A <text>       generated device tree: kernel command line (default \"console=ttyS0 earlycon=sbi\")\n"
+					<< "  -i <file>       generated device tree: load this initrd below the device tree\n"
+					<< "  -O <file>       generated device tree: also write it to this file\n"
 					<< "  -D              start a GDB debug session\n"
 					<< "  -L <level>      log level (0..3) to newlog.txt\n"
 					<< "  -R <32|64>      CPU type (default 32)\n"

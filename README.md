@@ -194,7 +194,13 @@ make
 
 -s address (hex): reset PC (default: the entry point of `-f`, else the start of the RAM)
 
--d address (hex): device tree address. At reset a0 = 0 (hart ID) and a1 = this address, as OpenSBI and Linux expect
+-d address (hex): device tree address. At reset a0 = 0 (hart ID) and a1 = this address, as OpenSBI and Linux expect. With the `linux` profile and no `-d`, the simulator generates the device tree from its configuration (hart and ISA, MMU type, RAM, CLINT, PLIC, UART, `timebase-frequency`, `/chosen`) and puts it 2 MiB below the end of the RAM
+
+-A text: kernel command line in the generated device tree (default `console=ttyS0 earlycon=sbi`)
+
+-i file: initrd, loaded just below the generated device tree and listed in `/chosen`
+
+-O file: also write the generated device tree to a file (`dtc -I dtb -O dts file` shows it)
 
 -D Enter in Debug mode, simulator starts gdb server (Beta)
 
