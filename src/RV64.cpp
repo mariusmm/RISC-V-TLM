@@ -5,6 +5,9 @@
  \date August 2018
  */
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <algorithm>
+#include <cstring>
+
 #include "CPU.h"
 
 namespace riscv_tlm {
@@ -18,7 +21,6 @@ namespace riscv_tlm {
         /* Stack at the top of RAM, 16-byte aligned as the ABI requires */
         register_bank->setValue(Registers<BaseType>::sp, Memory::SIZE - 16);
 
-        int_cause = 0;
 
         instr_bus.register_invalidate_direct_mem_ptr(this,
                                                      &CPURV64::invalidate_direct_mem_ptr);
@@ -63,77 +65,15 @@ namespace riscv_tlm {
     }
 
     bool CPURV64::cpu_process_IRQ() {
-        BaseType csr_temp;
-        bool ret_value = false;
-
-        if (interrupt) {
-            /* M-level interrupts are enabled below M-mode, or in M-mode when mstatus.MIE = 1 */
-            csr_temp = register_bank->getCSR(CSR_MSTATUS);
-            if (register_bank->getMode() == PrivilegeMode::Machine && (csr_temp & MSTATUS_MIE) == 0) {
-                logger->debug("{} ns. PC: 0x{:x}. Interrupt delayed", sc_core::sc_time_stamp().value(),
-                              register_bank->getPC());
-
-                return ret_value;
-            }
-
-            /* Map cause code to the corresponding mip/mie bit */
-            BaseType cause_code = int_cause & 0x7FFFFFFF;
-            BaseType mip_bit;
-            BaseType mie_bit;
-            switch (cause_code) {
-                case 3:  mip_bit = MIP_MSIP; mie_bit = MIE_MSIE; break;
-                case 7:  mip_bit = MIP_MTIP; mie_bit = MIE_MTIE; break;
-                case 11: mip_bit = MIP_MEIP; mie_bit = MIE_MEIE; break;
-                default: mip_bit = MIP_MEIP; mie_bit = MIE_MEIE; break;
-            }
-
-            /* Check per-source enable in mie register */
-            BaseType mie_val = register_bank->getCSR(CSR_MIE);
-            if ((mie_val & mie_bit) == 0) {
-                logger->debug("{} ns. PC: 0x{:x}. Interrupt masked by mie",
-                              sc_core::sc_time_stamp().value(),
-                              register_bank->getPC());
-                return ret_value;
-            }
-
-            csr_temp = register_bank->getCSR(CSR_MIP);
-
-            if ((csr_temp & mip_bit) == 0) {
-                csr_temp |= mip_bit;
-                register_bank->setCSR(CSR_MIP, csr_temp);
-
-                logger->debug("{} ns. PC: 0x{:x}. Interrupt!", sc_core::sc_time_stamp().value(),
-                              register_bank->getPC());
-
-                /* Take the interrupt in M-mode (mcause interrupt bit, mepc, mstatus, mtvec) */
-                register_bank->enterTrap(cause_code, true, 0);
-                logger->debug("{} ns. NEW PC Value 0x{:x}", sc_core::sc_time_stamp().value(),
-                              register_bank->getPC());
-
-                ret_value = true;
-                interrupt = false;
-                irq_already_down = false;
-            }
-        } else {
-            if (!irq_already_down) {
-                csr_temp = register_bank->getCSR(CSR_MIP);
-                /* Clear the pending bit that was set during interrupt delivery.
-                   Use int_cause to determine which bit to clear. */
-                BaseType cause_code = int_cause & 0x7FFFFFFF;
-                BaseType mip_bit;
-                switch (cause_code) {
-                    case 3:  mip_bit = MIP_MSIP; break;
-                    case 7:  mip_bit = MIP_MTIP; break;
-                    case 11: mip_bit = MIP_MEIP; break;
-                    default: mip_bit = MIP_MEIP; break;
-                }
-                csr_temp &= ~mip_bit;
-                register_bank->setCSR(CSR_MIP, csr_temp);
-                irq_already_down = true;
-            }
+        /* Take the highest-priority enabled interrupt, in M-mode or (delegated) in S-mode */
+        int cause = register_bank->pendingInterrupt();
+        if (cause < 0) {
+            return false;
         }
-
-        return ret_value;
+        logger->debug("{} ns. PC: 0x{:x}. Interrupt {}", sc_core::sc_time_stamp().value(),
+                      register_bank->getPC(), cause);
+        register_bank->takeInterrupt(cause);
+        return true;
     }
 
     bool CPURV64::CPU_step() {
@@ -218,9 +158,11 @@ namespace riscv_tlm {
 
     void CPURV64::call_interrupt(tlm::tlm_generic_payload &m_trans,
                               sc_core::sc_time &delay) {
-        interrupt = true;
-        /* Socket caller send a cause (its id) */
-        memcpy(&int_cause, m_trans.get_data_ptr(), sizeof(BaseType));
+        /* The device sends its mcause value (interrupt bit and code) as a 32-bit word */
+        std::uint32_t cause = 0;
+        memcpy(&cause, m_trans.get_data_ptr(), std::min<std::size_t>(sizeof(cause), m_trans.get_data_length()));
+        register_bank->raiseHwInterrupt(cause & 0x3F);
+        m_trans.set_response_status(tlm::TLM_OK_RESPONSE);
         delay = sc_core::SC_ZERO_TIME;
     }
 

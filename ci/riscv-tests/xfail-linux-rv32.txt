@@ -6,6 +6,6 @@ rv32mi-p-instret_overflow   minstret/minstreth write and overflow
 rv32mi-p-sbreak             EBREAK stops the simulation instead of only trapping
 rv32mi-p-shamt              illegal SLLI shamt stops the simulation instead of only trapping
 rv32mi-p-csr                writing a read-only CSR (cycle) must trap (#35)
-rv32mi-p-illegal            vectored S-mode interrupts and mideleg (#34)
+rv32mi-p-illegal            satp access in S-mode with mstatus.TVM must trap (#35)
 rv32si-p-dirty              needs the MMU (#36)
 rv32si-p-sbreak             EBREAK stops the simulation instead of only trapping
