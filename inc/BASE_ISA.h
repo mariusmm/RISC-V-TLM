@@ -1406,7 +1406,21 @@ namespace riscv_tlm {
             return false;
         }
 
-        bool Exec_CSRRW() const {
+        /**
+         * @brief Raise an illegal-instruction exception if the CSR access is not allowed
+         * @return true if the access can go on
+         */
+        bool csrAccessCheck(int csr, bool write) {
+            if (this->regs->csrAccessible(csr, write)) {
+                return true;
+            }
+            this->logger->debug("{} ns. PC: 0x{:x}. CSR 0x{:x} access not allowed", sc_core::sc_time_stamp().value(),
+                                this->regs->getPC(), csr);
+            this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
+            return false;
+        }
+
+        bool Exec_CSRRW() {
             unsigned int rd, rs1;
             int csr;
             unsigned_T aux, aux2;
@@ -1414,6 +1428,11 @@ namespace riscv_tlm {
             rd = this->get_rd();
             rs1 = this->get_rs1();
             csr = get_csr();
+
+            /* CSRRW always writes */
+            if (!csrAccessCheck(csr, true)) {
+                return false;
+            }
 
             aux = this->regs->getCSR(csr);
             aux2 = this->regs->getValue(rs1);
@@ -1432,7 +1451,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_CSRRS() const {
+        bool Exec_CSRRS() {
             unsigned int rd, rs1;
             int csr;
             unsigned_T bitmask, aux, aux2;
@@ -1440,6 +1459,11 @@ namespace riscv_tlm {
             rd = this->get_rd();
             rs1 = this->get_rs1();
             csr = get_csr();
+
+            /* CSRRS writes only when rs1 != x0 */
+            if (!csrAccessCheck(csr, rs1 != 0)) {
+                return false;
+            }
 
             /* These operations must be atomical */
             aux = this->regs->getCSR(csr);
@@ -1460,7 +1484,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_CSRRC() const {
+        bool Exec_CSRRC() {
             unsigned int rd, rs1;
             int csr;
             unsigned_T bitmask, aux, aux2;
@@ -1468,6 +1492,11 @@ namespace riscv_tlm {
             rd = this->get_rd();
             rs1 = this->get_rs1();
             csr = get_csr();
+
+            /* CSRRC writes only when rs1 != x0 */
+            if (!csrAccessCheck(csr, rs1 != 0)) {
+                return false;
+            }
 
             /* These operations must be atomical */
             aux = this->regs->getCSR(csr);
@@ -1488,7 +1517,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_CSRRWI() const {
+        bool Exec_CSRRWI() {
             unsigned int rd, rs1;
             int csr;
             unsigned_T aux;
@@ -1496,6 +1525,11 @@ namespace riscv_tlm {
             rd = this->get_rd();
             rs1 = this->get_rs1();
             csr = get_csr();
+
+            /* CSRRWI always writes */
+            if (!csrAccessCheck(csr, true)) {
+                return false;
+            }
 
             /* These operations must be atomical */
             if (rd != 0) {
@@ -1512,7 +1546,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_CSRRSI() const {
+        bool Exec_CSRRSI() {
             unsigned int rd, rs1;
             int csr;
             unsigned_T bitmask, aux;
@@ -1520,6 +1554,11 @@ namespace riscv_tlm {
             rd = this->get_rd();
             rs1 = this->get_rs1();
             csr = get_csr();
+
+            /* CSRRSI writes only when uimm != 0 */
+            if (!csrAccessCheck(csr, rs1 != 0)) {
+                return false;
+            }
 
             /* These operations must be atomical */
             aux = this->regs->getCSR(csr);
@@ -1539,7 +1578,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_CSRRCI() const {
+        bool Exec_CSRRCI() {
             unsigned rd, rs1;
             int csr;
             unsigned_T bitmask, aux;
@@ -1547,6 +1586,11 @@ namespace riscv_tlm {
             rd = this->get_rd();
             rs1 = this->get_rs1();
             csr = get_csr();
+
+            /* CSRRCI writes only when uimm != 0 */
+            if (!csrAccessCheck(csr, rs1 != 0)) {
+                return false;
+            }
 
             /* These operations must be atomical */
             aux = this->regs->getCSR(csr);
@@ -1822,22 +1866,22 @@ namespace riscv_tlm {
 //		*breakpoint = true;
                     break;
                 case OP_CSRRW:
-                    Exec_CSRRW();
+                    PC_not_affected = Exec_CSRRW();
                     break;
                 case OP_CSRRS:
-                    Exec_CSRRS();
+                    PC_not_affected = Exec_CSRRS();
                     break;
                 case OP_CSRRC:
-                    Exec_CSRRC();
+                    PC_not_affected = Exec_CSRRC();
                     break;
                 case OP_CSRRWI:
-                    Exec_CSRRWI();
+                    PC_not_affected = Exec_CSRRWI();
                     break;
                 case OP_CSRRSI:
-                    Exec_CSRRSI();
+                    PC_not_affected = Exec_CSRRSI();
                     break;
                 case OP_CSRRCI:
-                    Exec_CSRRCI();
+                    PC_not_affected = Exec_CSRRCI();
                     break;
                 case OP_URET:
                     Exec_URET();
