@@ -20,6 +20,9 @@ namespace riscv_tlm {
 
         register_bank = new Registers<BaseType>(profile);
         mem_intf = new MemoryInterface();
+        if (decoupled) {
+            mem_intf->setQuantumKeeper(m_qk);
+        }
         register_bank->setPC(PC);
         /* Stack at the top of RAM, 16-byte aligned as the ABI requires */
         register_bank->setValue(Registers<BaseType>::sp, static_cast<BaseType>(ram_end - 16));
@@ -168,6 +171,8 @@ namespace riscv_tlm {
         if (!register_bank->takeWaitForInterrupt()) [[likely]] {
             return;
         }
+        /* The wait starts at the CPU's local time */
+        syncLocalTime();
         /* With every interrupt disabled in mie nothing could end it: WFI is then a no-op */
         if (!register_bank->anyInterruptEnabled()) {
             return;

@@ -150,6 +150,8 @@ namespace riscv_tlm {
         void testDevice(tlm::tlm_generic_payload &trans);
         std::uint64_t tohost_value = 0;
 
+        bool data_direct_mem_ptr(tlm::tlm_generic_payload &gp, tlm::tlm_dmi &dmi_data);
+
         bool instr_direct_mem_ptr(tlm::tlm_generic_payload &,
                                   tlm::tlm_dmi &dmi_data);
 

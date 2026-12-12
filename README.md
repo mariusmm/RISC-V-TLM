@@ -75,8 +75,10 @@ Helper classes:
 * Performance: Performance indicators stores here (singleton class)
 * Logging uses [spdlog](https://github.com/gabime/spdlog).
 
-Current performance is about 7.000.000 instructions / sec running FreeRTOS, and about 4.500.000 instructions / sec
-booting Linux, on an AMD Ryzen 5 7530U. Older figures: about 3.000.000 instructions / sec on an Intel Core
+Current performance is about 21.000.000 instructions / sec running FreeRTOS or Dhrystone, and about 16.000.000
+instructions / sec booting Linux (OpenSBI and Linux reach `/init` in under 2 s), on an AMD Ryzen 5 7530U.
+The CPU runs ahead of the SystemC kernel by up to one quantum (temporal decoupling, see `-Q`); with `-Q 0` it
+synchronises after every instruction, at about 7.500.000 instructions / sec. Older figures: about 3.000.000 instructions / sec on an Intel Core
 i5-5200<span>@</span>2.2Ghz and about 4.500.000 instructions / sec on an Intel Core i7-8550U<span>@</span>1.8Ghz.
 
 The Trace peripheral creates an xterm window where it prints out all received data (or prints to the console when
@@ -253,6 +255,12 @@ Without a `DISPLAY` (e.g. in CI) the Trace peripheral always writes to stdout
 -H address (hex) of `tohost`: a write to it stops the simulation; the value 1 means pass, any other value means fail (riscv-tests convention)
 
 -M ns: stop the simulation after this simulated time (timeout)
+
+-Q ns: temporal decoupling quantum (default 1000). The CPU executes instructions ahead of the SystemC kernel for up to
+this time before it lets the other processes (devices) run. The quantum also ends at the next scheduled event, such as
+a timer deadline, so a timer interrupt is taken at the same instruction as without decoupling, and every access to a
+device synchronises first, so devices see the CPU's time. `-Q 0` synchronises after every instruction (slower).
+With `-D` (GDB) there is no decoupling
 
 Exit codes: 0 pass (or normal end), 1 test failed (`tohost` != 1), 2 stopped without a write to `tohost` (with -H), 3 timeout
 
