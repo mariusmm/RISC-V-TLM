@@ -7,6 +7,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <cstring>
+#include <iterator>
 
 #include "Memory.h"
 
@@ -23,9 +25,11 @@ namespace riscv_tlm {
         socket.register_get_direct_mem_ptr(this, &Memory::get_direct_mem_ptr);
         socket.register_transport_dbg(this, &Memory::transport_dbg);
 
-        dmi_allowed = false;
+        dmi_allowed = true;
         program_counter = 0;
-        readHexFile(filename);
+        if (!filename.empty()) {
+            loadFile(filename);
+        }
 
         logger = spdlog::get("my_logger");
         logger->debug("Using file {}", filename);
@@ -47,9 +51,135 @@ namespace riscv_tlm {
 
     Memory::~Memory() = default;
 
-    std::uint64_t Memory::getPCfromHEX() {
-        return program_counter;
+    void Memory::loadFile(const std::string &filename) {
+        std::ifstream file(filename, std::ios::binary);
+        if (!file) {
+            SC_REPORT_ERROR("Memory", ("Cannot open " + filename).c_str());
+            return;
+        }
+        std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 
+        if (data.size() >= 4 && data[0] == 0x7F && data[1] == 'E' && data[2] == 'L' && data[3] == 'F') {
+            readElfFile(filename, data);
+        } else {
+            readHexFile(filename);
+        }
+    }
+
+    void Memory::loadBinary(const std::string &filename, std::uint64_t address) {
+        std::ifstream file(filename, std::ios::binary);
+        if (!file) {
+            SC_REPORT_ERROR("Memory", ("Cannot open " + filename).c_str());
+            return;
+        }
+        std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        write(address, data.data(), data.size(), filename);
+        std::cout << "Loaded " << filename << " (" << data.size() << " bytes) at 0x" << std::hex << address
+                  << std::dec << std::endl;
+    }
+
+    void Memory::write(std::uint64_t address, const std::uint8_t *data, std::uint64_t length,
+                       const std::string &what) {
+        if (!contains(address, length)) {
+            std::cerr << what << ": 0x" << std::hex << address << " to 0x" << address + length
+                      << " is outside memory (0x" << base << " to 0x" << base + mem.size() << ")"
+                      << std::dec << std::endl;
+            SC_REPORT_ERROR("Memory", "Load outside memory");
+            return;
+        }
+        std::copy_n(data, length, mem.begin() + static_cast<std::ptrdiff_t>(address - base));
+    }
+
+    void Memory::readElfFile(const std::string &filename, const std::vector<std::uint8_t> &data) {
+        /* Little-endian field of 'size' bytes at 'offset', checked against the file size */
+        auto field = [&data, &filename](std::uint64_t offset, unsigned size) -> std::uint64_t {
+            if (offset + size > data.size()) {
+                SC_REPORT_ERROR("Memory", ("Truncated ELF file " + filename).c_str());
+                return 0;
+            }
+            std::uint64_t value = 0;
+            for (unsigned i = 0; i < size; i++) {
+                value |= static_cast<std::uint64_t>(data[offset + i]) << (8 * i);
+            }
+            return value;
+        };
+
+        if (data.size() < 52 || (data[4] != 1 && data[4] != 2) || data[5] != 1) {
+            SC_REPORT_ERROR("Memory", ("Not a little-endian ELF32/ELF64 file: " + filename).c_str());
+            return;
+        }
+        const bool elf64 = data[4] == 2;
+        const unsigned word = elf64 ? 8 : 4;
+        constexpr std::uint64_t EM_RISCV = 243;
+        if (field(18, 2) != EM_RISCV) {
+            std::cerr << "Warning: " << filename << " is not a RISC-V ELF file" << std::endl;
+        }
+
+        program_counter = field(24, word);
+        std::uint64_t phoff = field(elf64 ? 32 : 28, word);
+        std::uint64_t shoff = field(elf64 ? 40 : 32, word);
+        std::uint64_t phentsize = field(elf64 ? 54 : 42, 2);
+        std::uint64_t phnum = field(elf64 ? 56 : 44, 2);
+        std::uint64_t shentsize = field(elf64 ? 58 : 46, 2);
+        std::uint64_t shnum = field(elf64 ? 60 : 48, 2);
+
+        /* Program headers: copy PT_LOAD segments to their physical address, zero the rest (.bss) */
+        constexpr std::uint64_t PT_LOAD = 1;
+        for (std::uint64_t i = 0; i < phnum; i++) {
+            std::uint64_t ph = phoff + i * phentsize;
+            if (field(ph, 4) != PT_LOAD) {
+                continue;
+            }
+            std::uint64_t offset = field(ph + (elf64 ? 8 : 4), word);
+            std::uint64_t paddr = field(ph + (elf64 ? 24 : 12), word);
+            std::uint64_t filesz = field(ph + (elf64 ? 32 : 16), word);
+            std::uint64_t memsz = field(ph + (elf64 ? 40 : 20), word);
+            if (memsz == 0) {
+                continue;
+            }
+            if (filesz > memsz || offset + filesz > data.size()) {
+                SC_REPORT_ERROR("Memory", ("Bad ELF segment in " + filename).c_str());
+                return;
+            }
+            if (!contains(paddr, memsz)) {
+                write(paddr, data.data() + offset, memsz, filename);   /* reports the error */
+                return;
+            }
+            std::copy_n(data.data() + offset, filesz, mem.begin() + static_cast<std::ptrdiff_t>(paddr - base));
+            std::fill_n(mem.begin() + static_cast<std::ptrdiff_t>(paddr - base + filesz), memsz - filesz, 0);
+        }
+
+        /* Symbol table: look for "tohost" (riscv-tests end-of-test address) */
+        constexpr std::uint64_t SHT_SYMTAB = 2;
+        for (std::uint64_t i = 0; i < shnum; i++) {
+            std::uint64_t sh = shoff + i * shentsize;
+            if (field(sh + 4, 4) != SHT_SYMTAB) {
+                continue;
+            }
+            std::uint64_t sym_offset = field(sh + (elf64 ? 24 : 16), word);
+            std::uint64_t sym_size = field(sh + (elf64 ? 32 : 20), word);
+            std::uint64_t str_index = field(sh + (elf64 ? 40 : 24), 4);
+            std::uint64_t str_header = shoff + str_index * shentsize;
+            std::uint64_t str_offset = field(str_header + (elf64 ? 24 : 16), word);
+            std::uint64_t str_size = field(str_header + (elf64 ? 32 : 20), word);
+            const unsigned sym_entry = elf64 ? 24 : 16;
+
+            for (std::uint64_t sym = sym_offset; sym + sym_entry <= sym_offset + sym_size; sym += sym_entry) {
+                std::uint64_t name = field(sym, 4);
+                if (name >= str_size || str_offset + name >= data.size()) {
+                    continue;
+                }
+                const char *sym_name = reinterpret_cast<const char *>(data.data() + str_offset + name);
+                std::size_t max_len = data.size() - (str_offset + name);
+                if (strnlen(sym_name, max_len) == 6 && std::strncmp(sym_name, "tohost", 6) == 0) {
+                    has_tohost_symbol = true;
+                    tohost_symbol = field(sym + (elf64 ? 8 : 4), word);
+                }
+            }
+        }
+
+        std::cout << "Loaded ELF file " << filename << ", entry point 0x" << std::hex << program_counter
+                  << std::dec << std::endl;
     }
 
     void Memory::b_transport(tlm::tlm_generic_payload &trans,
