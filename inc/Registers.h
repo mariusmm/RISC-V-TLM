@@ -15,6 +15,7 @@
 #include <unordered_map>
 
 #include "systemc"
+#include "Platform.h"
 #include "tlm.h"
 
 #include "Performance.h"
@@ -344,18 +345,14 @@ namespace riscv_tlm {
                                                                    >> 32 & 0x00000000FFFFFFFF);
                     break;
                 case CSR_TIME:
-                    ret_value = static_cast<T>(static_cast<std::uint64_t>(sc_core::sc_time(
-                            sc_core::sc_time_stamp()
-                            - sc_core::sc_time(sc_core::SC_ZERO_TIME)).to_double()));
+                    /* embedded: nanoseconds (as before); linux: the CLINT mtime counter */
+                    ret_value = static_cast<T>(timeCounter());
                     break;
                 case CSR_TIMEH:
-                    ret_value = static_cast<std::uint32_t>((std::uint64_t) (sc_core::sc_time(
-                            sc_core::sc_time_stamp()
-                            - sc_core::sc_time(sc_core::SC_ZERO_TIME)).to_double())
-                                                                   >> 32 & 0x00000000FFFFFFFF);
+                    ret_value = static_cast<T>(timeCounter() >> 32);
                     break;
                 case CSR_MIP:
-                    ret_value = CSR[CSR_MIP] | hw_pending;
+                    ret_value = CSR[CSR_MIP] | hw_pending | hw_level;
                     break;
                 case CSR_SSTATUS:
                     ret_value = CSR[CSR_MSTATUS] & sstatusReadMask();
@@ -364,7 +361,7 @@ namespace riscv_tlm {
                     ret_value = CSR[CSR_MIE] & CSR[CSR_MIDELEG];
                     break;
                 case CSR_SIP:
-                    ret_value = (CSR[CSR_MIP] | hw_pending) & CSR[CSR_MIDELEG];
+                    ret_value = (CSR[CSR_MIP] | hw_pending | hw_level) & CSR[CSR_MIDELEG];
                     break;
                     [[likely]] default:
                     ret_value = CSR[csr];
@@ -641,6 +638,15 @@ namespace riscv_tlm {
         }
 
         /**
+         * @brief A device sets or clears a level interrupt line (MSIP, MTIP, MEIP from the CLINT
+         * and the PLIC; SEIP from the PLIC). The mip bit follows the line.
+         */
+        void setHwLevel(unsigned int cause_code, bool level) {
+            T bit = (static_cast<T>(1) << cause_code) & static_cast<T>(MIP_M_BITS | MIP_SEIP);
+            hw_level = level ? (hw_level | bit) : (hw_level & ~bit);
+        }
+
+        /**
          * @brief Highest-priority interrupt that can be taken now
          * @return its cause code, or -1 if there is none
          *
@@ -649,7 +655,7 @@ namespace riscv_tlm {
          * S-mode when mstatus.SIE = 1.
          */
         int pendingInterrupt() const {
-            T pending = (*csr_mip | hw_pending) & *csr_mie;
+            T pending = (*csr_mip | hw_pending | hw_level) & *csr_mie;
             if (pending == 0) [[likely]] {
                 return -1;
             }
@@ -679,6 +685,13 @@ namespace riscv_tlm {
         Profile profile;
         PrivilegeMode mode = PrivilegeMode::Machine;
         T hw_pending = 0;   /* latched device interrupt lines (mip M-level bits) */
+        T hw_level = 0;     /* level device interrupt lines */
+
+        /* time CSR: nanoseconds (embedded) or mtime at platform::TIMEBASE_HZ (linux) */
+        std::uint64_t timeCounter() const {
+            std::uint64_t ns = sc_core::sc_time_stamp().value();
+            return profile == Profile::Linux ? ns / platform::MTIME_PERIOD_NS : ns;
+        }
         T *csr_mstatus = nullptr;
         T *csr_mie = nullptr;
         T *csr_mip = nullptr;
