@@ -35,8 +35,10 @@ namespace riscv_tlm::peripherals {
             sprintf(arg, "-S%s/%d", slaveBase, ptMaster);
         }
 
+        /* execvp takes non-const strings */
+        static char xterm_name[] = "xterm";
         char *argv[3];
-        argv[0] = (char *) ("xterm");
+        argv[0] = xterm_name;
         argv[1] = arg;
         argv[2] = nullptr;
 
