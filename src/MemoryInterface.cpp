@@ -7,8 +7,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "MemoryInterface.h"
-#include <iostream>
-#include <sstream>
 
 namespace riscv_tlm {
 
@@ -21,7 +19,7 @@ namespace riscv_tlm {
  * @param size size of the data to read in bytes
  * @return data value read
  */
-    std::uint32_t MemoryInterface::readPhysical(std::uint64_t addr, int size) {
+    std::uint32_t MemoryInterface::readBus(std::uint64_t addr, int size, std::uint64_t tval, std::uint64_t fault) {
         std::uint32_t data = 0;
         tlm::tlm_generic_payload trans;
         sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
@@ -38,9 +36,8 @@ namespace riscv_tlm {
         data_bus->b_transport(trans, delay);
 
         if (trans.is_response_error()) {
-            std::stringstream error_msg;
-            error_msg << "Read memory: 0x" << std::hex << addr;
-            SC_REPORT_ERROR("Memory", error_msg.str().c_str());
+            /* Nothing at this physical address: access fault */
+            throw MemoryTrap{fault, tval};
         }
 
         return data;
@@ -53,7 +50,7 @@ namespace riscv_tlm {
  * @param data data to write
  * @param size size of the data to write in bytes
  */
-    void MemoryInterface::writePhysical(std::uint64_t addr, std::uint32_t data, int size) {
+    void MemoryInterface::writeBus(std::uint64_t addr, std::uint32_t data, int size, std::uint64_t tval) {
         tlm::tlm_generic_payload trans;
         sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
 
@@ -69,9 +66,8 @@ namespace riscv_tlm {
         data_bus->b_transport(trans, delay);
 
         if (trans.is_response_error()) {
-            std::stringstream error_msg;
-            error_msg << "Write memory: 0x" << std::hex << addr;
-            SC_REPORT_ERROR("Memory", error_msg.str().c_str());
+            /* Nothing at this physical address: store/AMO access fault */
+            throw MemoryTrap{STORE_ACCESS_FAULT, tval};
         }
     }
 }

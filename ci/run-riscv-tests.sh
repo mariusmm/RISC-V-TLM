@@ -6,7 +6,10 @@
 # Environment:
 #   RISCV_PREFIX  toolchain prefix (default riscv-none-elf-)
 #   WORK_DIR      build/output directory (default build/riscv-tests)
-#   PROFILE       simulator profile: embedded (default) or linux
+#   PROFILE       simulator profile: embedded (default) or linux. With linux the tests
+#                 are linked at 0x80000000 (its RAM base), with the upstream link script
+#   VM_SUITES     suites to run also in the "v" environment (virtual memory on, tests in
+#                 U-mode), e.g. "ui um ua uc"; needs the linux profile. Named rv<XLEN><suite>-v-<test>
 #   MAX_NS        simulated-time limit per test in ns (default 50000000)
 #
 # Tests in ci/riscv-tests/local/rv<XLEN><suite>/ (same format, this repo's own)
@@ -35,6 +38,12 @@ else
 fi
 
 if [ "$XLEN" = 64 ]; then ABI=lp64; else ABI=ilp32; fi
+if [ "$PROFILE" = embedded ]; then
+    LINK_SCRIPT=$ROOT/ci/riscv-tests/link.ld          # RAM at 0x0
+else
+    LINK_SCRIPT=$TESTS_DIR/env/p/link.ld              # RAM at 0x80000000
+fi
+read -r -a VM_LIST <<< "${VM_SUITES:-}"
 
 mkdir -p "$WORK"
 passed=(); failed=(); xpass=(); xfail=()
@@ -42,12 +51,37 @@ xfails=$(grep -v '^\s*#' "$XFAIL_FILE" 2>/dev/null | awk 'NF {print $1}')
 
 is_xfail() { grep -qx "$1" <<< "$xfails"; }
 
-for suite in "${SUITES[@]}"; do
+# run_one <name> <log> <elf>: run a built test and record the result
+run_one() {
+    local name=$1 log=$2 elf=$3 result rc tohost
+    "${PREFIX}objcopy" -O ihex "$elf" "$elf.hex"
+    tohost=$("${PREFIX}nm" "$elf" | awk '$3 == "tohost" {print $1}')
+    timeout 120 "$SIM" -c -P "$PROFILE" -R "$XLEN" -H "$tohost" -M "$MAX_NS" -f "$elf.hex" >> "$log" 2>&1 < /dev/null
+    rc=$?
+    if [ $rc -eq 0 ]; then result=PASS; else result=FAIL; echo "exit code $rc" >> "$log"; fi
+    record "$name" "$log" $result
+}
+
+# record <name> <log> <PASS|FAIL>
+record() {
+    local name=$1 log=$2 result=$3
+    if [ "$result" = PASS ]; then
+        if is_xfail "$name"; then xpass+=("$name"); echo "XPASS $name"; else passed+=("$name"); echo "PASS  $name"; fi
+    else
+        if is_xfail "$name"; then xfail+=("$name"); echo "XFAIL $name"; else failed+=("$name"); echo "FAIL  $name ($(tail -1 "$log"))"; fi
+    fi
+}
+
+march_for() {
     # The C extension tests need compressed instructions; the others are built without them
-    case $suite in
-        uc) MARCH=rv${XLEN}imac_zicsr_zifencei ;;
-        *)  MARCH=rv${XLEN}ima_zicsr_zifencei ;;
+    case $1 in
+        uc) echo rv${XLEN}imac_zicsr_zifencei ;;
+        *)  echo rv${XLEN}ima_zicsr_zifencei ;;
     esac
+}
+
+for suite in "${SUITES[@]}"; do
+    MARCH=$(march_for "$suite")
     for src in "$TESTS_DIR"/isa/rv${XLEN}${suite}/*.S "$ROOT"/ci/riscv-tests/local/rv${XLEN}${suite}/*.S; do
         [ -f "$src" ] || continue
         case $src in
@@ -59,20 +93,33 @@ for suite in "${SUITES[@]}"; do
         if ! "${PREFIX}gcc" -march=$MARCH -mabi=$ABI -static -mcmodel=medany \
                 -fvisibility=hidden -nostdlib -nostartfiles \
                 -I"$TESTS_DIR/env/p" -I"$TESTS_DIR/isa/macros/scalar" \
-                -T"$ROOT/ci/riscv-tests/link.ld" "$src" -o "$elf" > "$log" 2>&1; then
-            result=FAIL; echo "build error" >> "$log"
+                -T"$LINK_SCRIPT" "$src" -o "$elf" > "$log" 2>&1; then
+            echo "build error" >> "$log"; record "$name" "$log" FAIL
         else
-            "${PREFIX}objcopy" -O ihex "$elf" "$elf.hex"
-            tohost=$("${PREFIX}nm" "$elf" | awk '$3 == "tohost" {print $1}')
-            timeout 120 "$SIM" -c -P "$PROFILE" -R "$XLEN" -H "$tohost" -M "$MAX_NS" -f "$elf.hex" >> "$log" 2>&1 < /dev/null
-            rc=$?
-            if [ $rc -eq 0 ]; then result=PASS; else result=FAIL; echo "exit code $rc" >> "$log"; fi
+            run_one "$name" "$log" "$elf"
         fi
+    done
+done
 
-        if [ $result = PASS ]; then
-            if is_xfail "$name"; then xpass+=("$name"); echo "XPASS $name"; else passed+=("$name"); echo "PASS  $name"; fi
+# "v" environment: the same user-mode tests with virtual memory on (built as in riscv-tests' Makefile)
+for suite in "${VM_LIST[@]}"; do
+    # vm.c reads the encoding of an FP instruction (never executed) to tell FP tests apart:
+    # it assembles only with F in -march. The ABI stays soft-float, so no FP code is generated
+    MARCH=$(march_for "$suite" | sed 's/^\(rv[0-9]*ima\)/\1f/')
+    for src in "$TESTS_DIR"/isa/rv${XLEN}${suite}/*.S; do
+        [ -f "$src" ] || continue
+        name=rv${XLEN}${suite}-v-$(basename "$src" .S)
+        elf=$WORK/$name.elf
+        log=$WORK/$name.log
+        entropy=0x$(echo "$name" | md5sum | cut -c 1-7)
+        if ! "${PREFIX}gcc" -march=$MARCH -mabi=$ABI -static -mcmodel=medany \
+                -fvisibility=hidden -nostdlib -nostartfiles -DENTROPY=$entropy -std=gnu99 -O2 \
+                -I"$TESTS_DIR/env/v" -I"$TESTS_DIR/isa/macros/scalar" \
+                -T"$TESTS_DIR/env/v/link.ld" "$TESTS_DIR/env/v/entry.S" "$TESTS_DIR"/env/v/*.c \
+                "$src" -o "$elf" > "$log" 2>&1; then
+            echo "build error" >> "$log"; record "$name" "$log" FAIL
         else
-            if is_xfail "$name"; then xfail+=("$name"); echo "XFAIL $name"; else failed+=("$name"); echo "FAIL  $name ($(tail -1 "$log"))"; fi
+            run_one "$name" "$log" "$elf"
         fi
     done
 done

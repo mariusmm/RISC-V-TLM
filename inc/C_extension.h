@@ -590,16 +590,9 @@ namespace riscv_tlm {
 
         // PASS
         bool Exec_C_JR() const {
-            std::uint32_t mem_addr;
-            unsigned int rs1;
-            unsigned_T new_pc;
-
-            rs1 = get_rs1();
-            mem_addr = 0;
-
-            new_pc = static_cast<unsigned_T>(
-                    static_cast<unsigned_T>((this->regs->getValue(rs1)) + static_cast<unsigned_T>(mem_addr)) &
-                    0xFFFFFFFE);
+            unsigned int rs1 = get_rs1();
+            /* PC <- rs1 with bit 0 cleared (XLEN-wide) */
+            auto new_pc = static_cast<unsigned_T>(this->regs->getValue(rs1)) & ~static_cast<unsigned_T>(1);
 
             this->logger->debug("{} ns. PC: 0x{:x}. C.JR: PC <- 0x{:x}. x{:d}(0x{:x})", sc_core::sc_time_stamp().value(),
                                 this->regs->getPC(), new_pc, rs1, this->regs->getValue(rs1));
@@ -728,7 +721,7 @@ namespace riscv_tlm {
         }
 
         bool Exec_C_SWSP() const {
-            std::uint32_t mem_addr;
+            unsigned_T mem_addr;
             unsigned int rs1, rs2;
             std::int32_t imm;
             std::uint32_t data;
@@ -1078,23 +1071,19 @@ namespace riscv_tlm {
         }
 
         bool Exec_C_JALR() const {
-            std::uint32_t mem_addr = 0;
-            unsigned int rd, rs1;
-            std::uint32_t new_pc, old_pc;
-
-            rd = 1;
-            rs1 = get_rs1();
-
-            old_pc = static_cast<std::int32_t>(this->regs->getPC());
-            new_pc = static_cast<std::int32_t>((this->regs->getValue(rs1) + mem_addr) & 0xFFFFFFFE);
+            unsigned int rd = 1;
+            unsigned int rs1 = get_rs1();
+            /* x1 <- PC + 2, PC <- rs1 with bit 0 cleared (XLEN-wide; rs1 is read before x1 is written) */
+            auto old_pc = static_cast<unsigned_T>(this->regs->getPC());
+            auto new_pc = static_cast<unsigned_T>(this->regs->getValue(rs1)) & ~static_cast<unsigned_T>(1);
 
             this->regs->setValue(rd, old_pc + 2);
             this->regs->setPC(new_pc);
 
-            this->logger->debug("{} ns. PC: 0x{:x}. C.JALR: x{:d} <- 0x{:x} PC <- 0xx{:x}",
+            this->logger->debug("{} ns. PC: 0x{:x}. C.JALR: x{:d} <- 0x{:x} PC <- 0x{:x}",
                                 sc_core::sc_time_stamp().value(),
                                 this->regs->getPC(),
-                                rd, old_pc + 4, new_pc);
+                                rd, old_pc + 2, new_pc);
 
             return true;
         }
@@ -1174,7 +1163,7 @@ namespace riscv_tlm {
         }
 
         bool Exec_C_SW() const {
-            std::uint32_t mem_addr;
+            unsigned_T mem_addr;
             unsigned int rs1, rs2;
             std::int32_t imm;
             std::uint32_t data;
@@ -1197,7 +1186,7 @@ namespace riscv_tlm {
         }
 
         bool Exec_C_FSW_SD() const {
-            std::uint32_t mem_addr;
+            unsigned_T mem_addr;
             unsigned int rs1, rs2;
             std::int32_t imm;
             std::uint64_t data;
@@ -1259,11 +1248,11 @@ namespace riscv_tlm {
         bool Exec_C_JAL(int m_rd) const {
             std::int32_t mem_addr;
             unsigned int rd;
-            std::uint32_t new_pc, old_pc;
+            unsigned_T new_pc, old_pc;
 
             rd = m_rd;
             mem_addr = get_imm_J();
-            old_pc = static_cast<std::int32_t>(this->regs->getPC());
+            old_pc = static_cast<unsigned_T>(this->regs->getPC());
 
             new_pc = old_pc + mem_addr;
             this->regs->setPC(new_pc);

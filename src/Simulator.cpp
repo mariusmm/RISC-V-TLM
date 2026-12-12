@@ -27,14 +27,18 @@
 std::string filename;
 bool debug_session = false;
 bool mem_dump = false;
-uint32_t dump_addr_st = 0;
-uint32_t dump_addr_end = 0;
+std::uint64_t dump_addr_st = 0;
+std::uint64_t dump_addr_end = 0;
 bool console_mode = false;
 bool tohost_enabled = false;
 std::uint64_t tohost_address = 0;
 std::uint64_t max_time_ns = 0;
 bool sim_timed_out = false;
 riscv_tlm::Profile profile_opt = riscv_tlm::Profile::Embedded;
+/* Main memory; 0 = the profile default (embedded: 16 MiB at 0, linux: 128 MiB at 0x80000000) */
+std::uint64_t ram_base_opt = 0;
+bool ram_base_set = false;
+std::uint64_t ram_size_opt = 0;
 
 /* Exit codes, so that scripts and CI can tell the result of a run */
 constexpr int EXIT_PASS = 0;
@@ -60,20 +64,27 @@ public:
     riscv_tlm::peripherals::Timer *timer;
 
 	explicit Simulator(sc_core::sc_module_name const &name, riscv_tlm::cpu_types_t cpu_type_m): sc_module(name) {
-		std::uint32_t start_PC;
+		std::uint64_t start_PC;
+		bool linux_profile = profile_opt == riscv_tlm::Profile::Linux;
+		std::uint64_t ram_base = ram_base_set ? ram_base_opt : (linux_profile ? 0x80000000ULL : 0);
+		std::uint64_t ram_size = ram_size_opt != 0 ? ram_size_opt
+		                         : (linux_profile ? 128ULL << 20 : riscv_tlm::Memory::DEFAULT_SIZE);
 
-		MainMemory = new riscv_tlm::Memory("Main_Memory", filename);
+		MainMemory = new riscv_tlm::Memory("Main_Memory", filename, ram_base, ram_size);
 		start_PC = MainMemory->getPCfromHEX();
 
         cpu_type = cpu_type_m;
 
         if (cpu_type == riscv_tlm::RV32) {
-            cpu = new riscv_tlm::CPURV32("cpu", start_PC, debug_session, profile_opt);
+            cpu = new riscv_tlm::CPURV32("cpu", static_cast<std::uint32_t>(start_PC), debug_session, profile_opt,
+                                         ram_base + ram_size);
         } else {
-            cpu = new riscv_tlm::CPURV64("cpu", start_PC, debug_session, profile_opt);
+            cpu = new riscv_tlm::CPURV64("cpu", start_PC, debug_session, profile_opt, ram_base + ram_size);
         }
 
 		Bus = new riscv_tlm::BusCtrl("BusCtrl");
+		/* The legacy "any access at 0x90000000 or above ends the run" only in the embedded profile */
+		Bus->setMemoryMap(ram_base, ram_size, !linux_profile);
 		if (tohost_enabled) {
 			Bus->setToHost(tohost_address);
 		}
@@ -124,7 +135,7 @@ private:
 
         std::cout << "from 0x" << std::hex << dump_addr_st << " to 0x" << dump_addr_end << std::dec << "\n";
 
-        if (dump_addr_end <= dump_addr_st || dump_addr_end > riscv_tlm::Memory::SIZE) {
+        if (dump_addr_end <= dump_addr_st || !MainMemory->contains(dump_addr_st, dump_addr_end - dump_addr_st)) {
             std::cout << "Invalid dump range, no signature written\n";
             return;
         }
@@ -149,7 +160,7 @@ private:
         std::ofstream signature_file;
         signature_file.open(local_name);
 
-        for(unsigned int i = dump_addr_st; i < dump_addr_end; i = i+4) {
+        for (std::uint64_t i = dump_addr_st; i < dump_addr_end; i = i + 4) {
             //trans.set_address(dump_addr + (i*4));
             trans.set_address(i);
             MainMemory->b_transport(trans, delay);
@@ -181,7 +192,7 @@ void process_arguments(int argc, char *argv[]) {
 	debug_session = false;
     cpu_type_opt = riscv_tlm::RV32;
 
-	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:P:?")) != -1) {
+	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:P:m:b:?")) != -1) {
 		switch (c) {
 		case 'D':
 			debug_session = true;
@@ -195,6 +206,20 @@ void process_arguments(int argc, char *argv[]) {
         case 'H':
             tohost_enabled = true;
             tohost_address = std::strtoull(optarg, nullptr, 16);
+            break;
+        case 'm': {
+            char *end = nullptr;
+            unsigned long long mib = std::strtoull(optarg, &end, 10);
+            if (end == optarg || *end != '\0' || mib == 0 || mib > (1ULL << 20)) {
+                std::cerr << "Invalid memory size '" << optarg << "' (MiB)" << std::endl;
+                exit(EXIT_FAILURE);
+            }
+            ram_size_opt = mib << 20;
+            break;
+        }
+        case 'b':
+            ram_base_opt = std::strtoull(optarg, nullptr, 16);
+            ram_base_set = true;
             break;
         case 'P':
             if (strcmp(optarg, "embedded") == 0) {
@@ -210,10 +235,10 @@ void process_arguments(int argc, char *argv[]) {
             max_time_ns = std::strtoull(optarg, nullptr, 10);
             break;
         case 'B':
-            dump_addr_st = std::strtoul (optarg, nullptr, 16);
+            dump_addr_st = std::strtoull(optarg, nullptr, 16);
             break;
         case 'E':
-            dump_addr_end = std::strtoul(optarg, nullptr, 16);
+            dump_addr_end = std::strtoull(optarg, nullptr, 16);
             break;
 		case 'L':
 			debug_level = std::strtol(optarg, nullptr, 10);
@@ -260,6 +285,8 @@ void process_arguments(int argc, char *argv[]) {
 					<< "  -D              start a GDB debug session\n"
 					<< "  -L <level>      log level (0..3) to newlog.txt\n"
 					<< "  -R <32|64>      CPU type (default 32)\n"
+					<< "  -m <MiB>        main memory size (default 16 embedded, 128 linux)\n"
+					<< "  -b <hex>        main memory base address (default 0 embedded, 80000000 linux)\n"
 					<< "  -P <profile>    embedded (default): M-mode only, for bare metal and RTOS\n"
 					<< "                  linux: M, S and U modes, for operating systems\n"
 					<< "  -T              dump the signature region at the end\n"

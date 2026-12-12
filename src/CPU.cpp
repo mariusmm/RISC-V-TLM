@@ -38,7 +38,7 @@ namespace riscv_tlm {
         }
     };
 
-    std::uint32_t CPU::fetchPhysical(std::uint64_t address) {
+    std::uint32_t CPU::fetchPhysical(std::uint64_t address, std::uint64_t vaddr) {
         std::uint32_t data = 0;
 
         if (dmi_ptr_valid && address >= dmi_start && address + 4 <= dmi_end + 1) [[likely]] {
@@ -58,7 +58,8 @@ namespace riscv_tlm {
         instr_bus->b_transport(trans, delay);
 
         if (trans.is_response_error()) {
-            SC_REPORT_ERROR("CPU base", "Read memory");
+            /* Nothing at this physical address: instruction access fault */
+            throw MemoryTrap{MemoryInterface::INSTRUCTION_ACCESS_FAULT, vaddr};
         }
 
         if (!dmi_ptr_valid && trans.is_dmi_allowed()) {
