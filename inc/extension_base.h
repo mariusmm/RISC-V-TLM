@@ -28,6 +28,7 @@ namespace riscv_tlm {
         BREAK = 3,
         LOAD_ADDR_MISALIGN = 4,
         LOAD_ACCESS_FAULT = 5,
+        STORE_AMO_ADDR_MISALIGN = 6,
         CALL_FROM_M_MODE = 11,
     } Exception_cause;
 
@@ -59,29 +60,39 @@ namespace riscv_tlm {
             m_instr = sc_dt::sc_uint<32>(p_instr);
         }
 
-        void RaiseException(Exception_cause cause, std::uint32_t inst) {
-            std::uint32_t new_pc, current_pc, m_cause;
+        void RaiseException(Exception_cause cause, std::uint64_t mtval_or_inst = 0) {
+            T new_pc, current_pc, mstatus;
 
             current_pc = regs->getPC();
-            m_cause = regs->getCSR(CSR_MSTATUS);
-            m_cause |= static_cast<uint32_t>(cause);
+            mstatus = regs->getCSR(CSR_MSTATUS);
 
             new_pc = regs->getCSR(CSR_MTVEC);
 
             regs->setCSR(CSR_MEPC, current_pc);
 
             if (cause == Exception_cause::ILLEGAL_INSTRUCTION) {
-                regs->setCSR(CSR_MTVAL, inst);
-            } else if (cause == Exception_cause::LOAD_ADDR_MISALIGN) {
-                regs->setCSR(CSR_MTVAL, current_pc);
+                regs->setCSR(CSR_MTVAL, static_cast<T>(mtval_or_inst));  /* instruction word */
+            } else if (cause == Exception_cause::LOAD_ADDR_MISALIGN ||
+                       cause == Exception_cause::STORE_AMO_ADDR_MISALIGN) {
+                regs->setCSR(CSR_MTVAL, static_cast<T>(mtval_or_inst));  /* faulting address */
             } else if (cause == Exception_cause::BREAK) {
                 sc_core::sc_stop();
             } else {
                 regs->setCSR(CSR_MTVAL, 0);
             }
 
-            regs->setCSR(CSR_MCAUSE, static_cast<uint32_t>(cause));
-            regs->setCSR(CSR_MSTATUS, m_cause);
+            regs->setCSR(CSR_MCAUSE, static_cast<T>(cause));
+
+            /* Privileged spec: on trap set MPIE=MIE, MIE=0, MPP=current privilege (M-mode = 3) */
+            if (mstatus & MSTATUS_MIE) {
+                mstatus |= static_cast<T>(MSTATUS_MPIE);
+            } else {
+                mstatus &= static_cast<T>(~MSTATUS_MPIE);
+            }
+            mstatus &= static_cast<T>(~MSTATUS_MIE);
+            mstatus &= static_cast<T>(~(0x3 << 11));  /* clear MPP */
+            mstatus |= static_cast<T>(0x3 << 11);     /* MPP = M-mode */
+            regs->setCSR(CSR_MSTATUS, mstatus);
             regs->setPC(new_pc);
 
             logger->debug("{} ns. PC: 0x{:x}. Exception! new PC 0x{:x} ", sc_core::sc_time_stamp().value(),

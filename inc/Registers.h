@@ -35,6 +35,7 @@ namespace riscv_tlm {
 #define CSR_MHARTID (0xF14)
 
 #define CSR_USTATUS (0x000)
+#define CSR_UEPC (0x041)
 #define CSR_SSTATUS (0x100)
 #define CSR_SEDELEG (0x102)
 
@@ -83,6 +84,13 @@ namespace riscv_tlm {
 #define MSTATUS_SPP (1 << 8)
 #define MSTATUS_MPP (1 << 11)
 #define MSTATUS_FS  (1 << 13)
+
+#define USTATUS_UIE (1 << 0)
+#define USTATUS_UPIE (1 << 4)
+
+#define SSTATUS_SIE (1 << 1)
+#define SSTATUS_SPIE (1 << 5)
+#define SSTATUS_SPP (1 << 8)
 #define MSTATUS_XS    (1 << 15)
 #define MSTATUS_MPRV (1 << 17)
 #define MSTATUS_SUM (1 << 18)
@@ -196,7 +204,7 @@ namespace riscv_tlm {
             perf = Performance::getInstance();
 
             initCSR();
-            register_bank[sp] = Memory::SIZE - 4; // default stack at the end of the memory
+            register_bank[sp] = Memory::SIZE - 16; // default stack at the end of the memory, 16-byte aligned
             register_PC = 0x80000000;       // default _start address
         };
 

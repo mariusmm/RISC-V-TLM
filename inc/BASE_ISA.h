@@ -64,6 +64,7 @@ namespace riscv_tlm {
         OP_AND,
 
         OP_FENCE,
+        OP_FENCE_I,
         OP_ECALL,
         OP_EBREAK,
 
@@ -156,6 +157,7 @@ namespace riscv_tlm {
         AND_F = 0b111,
 
         FENCE = 0b0001111,
+        FENCE_I_F3 = 0b001,
         ECALL = 0b1110011,
         ECALL_F = 0b000000000000,
         EBREAK_F = 0b000000000001,
@@ -544,7 +546,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_LH() const {
+        bool Exec_LH() {
             unsigned_T mem_addr;
             unsigned int rd, rs1;
             signed_T imm;
@@ -555,6 +557,10 @@ namespace riscv_tlm {
             imm = get_imm_I();
 
             mem_addr = imm + this->regs->getValue(rs1);
+            if ((mem_addr % 2) != 0) {
+                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
             data = static_cast<std::int16_t>(this->mem_intf->readDataMem(mem_addr, 2));
             this->perf->dataMemoryRead();
             this->regs->setValue(rd, data);
@@ -567,7 +573,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_LW() const {
+        bool Exec_LW() {
             unsigned_T mem_addr;
             unsigned int rd, rs1;
             signed_T imm;
@@ -578,6 +584,10 @@ namespace riscv_tlm {
             imm = get_imm_I();
 
             mem_addr = imm + this->regs->getValue(rs1);
+            if ((mem_addr % 4) != 0) {
+                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
             data = static_cast<std::int32_t>(this->mem_intf->readDataMem(mem_addr, 4));
 
             this->perf->dataMemoryRead();
@@ -615,7 +625,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_LHU() const {
+        bool Exec_LHU() {
             unsigned_T mem_addr;
             unsigned int rd, rs1;
             signed_T imm;
@@ -626,6 +636,10 @@ namespace riscv_tlm {
             imm = get_imm_I();
 
             mem_addr = imm + this->regs->getValue(rs1);
+            if ((mem_addr % 2) != 0) {
+                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
             data =  static_cast<std::uint16_t>(this->mem_intf->readDataMem(mem_addr, 2));
 
             this->perf->dataMemoryRead();
@@ -639,7 +653,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_LWU() const {
+        bool Exec_LWU() {
             unsigned_T mem_addr;
             unsigned int rd, rs1;
             signed_T imm;
@@ -650,6 +664,10 @@ namespace riscv_tlm {
             imm = get_imm_I();
 
             mem_addr = imm + this->regs->getValue(rs1);
+            if ((mem_addr % 4) != 0) {
+                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
             data = this->mem_intf->readDataMem(mem_addr, 4);
 
             this->perf->dataMemoryRead();
@@ -663,7 +681,7 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_LD() const {
+        bool Exec_LD() {
             unsigned_T mem_addr;
             unsigned int rd, rs1;
             signed_T imm;
@@ -678,6 +696,10 @@ namespace riscv_tlm {
             offset = this->regs->getValue(rs1);
             mem_addr = imm + offset;
 
+            if ((mem_addr % 8) != 0) {
+                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
             data = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr, 4));
             std::uint64_t aux = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr + 4, 4));
             data |= aux << 32;
@@ -693,7 +715,7 @@ namespace riscv_tlm {
         }
 
 
-        bool Exec_SD() const {
+        bool Exec_SD() {
             unsigned_T mem_addr;
             unsigned int rs1, rs2;
             signed_T imm;
@@ -704,6 +726,10 @@ namespace riscv_tlm {
             imm = get_imm_S();
 
             mem_addr = imm + this->regs->getValue(rs1);
+            if ((mem_addr % 8) != 0) {
+                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
             data = this->regs->getValue(rs2);
 
             this->logger->debug("{} ns. PC: 0x{:x}. SD: 0x{:x} -> x{:d} + 0x{:x}(@0x{:x})",
@@ -744,7 +770,7 @@ namespace riscv_tlm {
         }
 
 
-        bool Exec_SH() const {
+        bool Exec_SH() {
             unsigned_T mem_addr;
             unsigned int rs1, rs2;
             signed_T imm;
@@ -755,6 +781,10 @@ namespace riscv_tlm {
             imm = get_imm_S();
 
             mem_addr = imm + this->regs->getValue(rs1);
+            if ((mem_addr % 2) != 0) {
+                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
             data = this->regs->getValue(rs2);
 
             this->mem_intf->writeDataMem(mem_addr, data, 2);
@@ -769,7 +799,7 @@ namespace riscv_tlm {
         }
 
 
-        bool Exec_SW() const {
+        bool Exec_SW() {
             unsigned_T mem_addr;
             unsigned int rs1, rs2;
             signed_T imm;
@@ -780,6 +810,10 @@ namespace riscv_tlm {
             imm = get_imm_S();
 
             mem_addr = imm + this->regs->getValue(rs1);
+            if ((mem_addr % 4) != 0) {
+                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
             data = this->regs->getValue(rs2);
 
             this->mem_intf->writeDataMem(mem_addr, data, 4);
@@ -972,7 +1006,7 @@ namespace riscv_tlm {
             if (rs2 >= 0x20) {
                 std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
                 sc_core::sc_stop();
-                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr);
+                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
 
                 return false;
             }
@@ -1003,7 +1037,7 @@ namespace riscv_tlm {
             if (rs2 >= 0x20) {
                 std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
                 sc_core::sc_stop();
-                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr);
+                this->RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, this->m_instr.to_uint());
 
                 return false;
             }
@@ -1325,6 +1359,12 @@ namespace riscv_tlm {
             return true;
         }
 
+        bool Exec_FENCE_I() const {
+            this->logger->debug("{} ns. PC: 0x{:x}. FENCE.I (Zifencei)", sc_core::sc_time_stamp().value(), this->regs->getPC());
+            /* No-op in TLM model without instruction-cache semantics */
+            return true;
+        }
+
         bool Exec_ECALL() {
 
             this->logger->debug("{} ns. PC: 0x{:x}. ECALL", sc_core::sc_time_stamp().value(), this->regs->getPC());
@@ -1335,7 +1375,7 @@ namespace riscv_tlm {
             std::cout << "Simulation time " << sc_core::sc_time_stamp() << "\n";
             this->perf->dump();
 
-            this->RaiseException(Exception_cause::CALL_FROM_M_MODE, this->m_instr);
+            this->RaiseException(Exception_cause::CALL_FROM_M_MODE, this->m_instr.to_uint());
 
             return false;
         }
@@ -1349,7 +1389,7 @@ namespace riscv_tlm {
             std::cout << "Simulation time " << sc_core::sc_time_stamp() << "\n";
             this->perf->dump();
 
-            this->RaiseException(Exception_cause::BREAK, this->m_instr);
+            this->RaiseException(Exception_cause::BREAK, this->m_instr.to_uint());
 
             return false;
         }
@@ -1390,9 +1430,9 @@ namespace riscv_tlm {
             csr = get_csr();
 
             if (rd == 0) {
-                this->logger->debug("{} ns. PC: 0x{:x}. CSRRS with rd1 == 0, doing nothing.",
+                this->logger->debug("{} ns. PC: 0x{:x}. CSRRS with rd == 0, read-only (no CSR write).",
                                     sc_core::sc_time_stamp().value(), this->regs->getPC());
-                return false;
+                return true;  /* PC advances; no CSR write per spec */
             }
 
             /* These operations must be atomical */
@@ -1555,15 +1595,43 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_SRET() const {
-            unsigned_T new_pc = 0;
+        bool Exec_URET() const {
+            unsigned_T new_pc = this->regs->getCSR(CSR_UEPC);
+            unsigned_T ustatus = this->regs->getCSR(CSR_USTATUS);
 
-            new_pc = this->regs->getCSR(CSR_SEPC);
+            this->logger->debug("{} ns. PC: 0x{:x}. URET: PC <- 0x{:x}", sc_core::sc_time_stamp().value(),
+                                this->regs->getPC(), new_pc);
+
+            this->regs->setPC(new_pc);
+            /* USTATUS: UIE = UPIE, UPIE = 1 */
+            if (ustatus & USTATUS_UPIE) {
+                ustatus |= USTATUS_UIE;
+            } else {
+                ustatus &= static_cast<unsigned_T>(~USTATUS_UIE);
+            }
+            ustatus |= USTATUS_UPIE;
+            this->regs->setCSR(CSR_USTATUS, ustatus);
+
+            return true;
+        }
+
+        bool Exec_SRET() const {
+            unsigned_T new_pc = this->regs->getCSR(CSR_SEPC);
+            unsigned_T sstatus = this->regs->getCSR(CSR_SSTATUS);
 
             this->logger->debug("{} ns. PC: 0x{:x}. SRET: PC <- 0x{:x}", sc_core::sc_time_stamp().value(),
                                 this->regs->getPC(), new_pc);
 
             this->regs->setPC(new_pc);
+            /* SSTATUS: SIE = SPIE, SPIE = 1, SPP = 0 */
+            if (sstatus & SSTATUS_SPIE) {
+                sstatus |= SSTATUS_SIE;
+            } else {
+                sstatus &= static_cast<unsigned_T>(~SSTATUS_SIE);
+            }
+            sstatus |= SSTATUS_SPIE;
+            sstatus &= static_cast<unsigned_T>(~SSTATUS_SPP);
+            this->regs->setCSR(CSR_SSTATUS, sstatus);
 
             return true;
         }
@@ -1721,6 +1789,9 @@ namespace riscv_tlm {
                 case OP_FENCE:
                     Exec_FENCE();
                     break;
+                case OP_FENCE_I:
+                    Exec_FENCE_I();
+                    break;
                 case OP_ECALL:
                     PC_not_affected = Exec_ECALL();
                     *breakpoint = true;
@@ -1747,6 +1818,10 @@ namespace riscv_tlm {
                     break;
                 case OP_CSRRCI:
                     Exec_CSRRCI();
+                    break;
+                case OP_URET:
+                    Exec_URET();
+                    PC_not_affected = false;
                     break;
                 case OP_MRET:
                     Exec_MRET();
@@ -1929,7 +2004,14 @@ namespace riscv_tlm {
                     }
                 } /* ADD */
                 case FENCE:
-                    return OP_FENCE;
+                    switch (this->get_funct3()) {
+                        case 0b000:
+                            return OP_FENCE;
+                        case FENCE_I_F3:
+                            return OP_FENCE_I;
+                        default:
+                            return OP_ERROR;
+                    }
                 case ECALL: {
                     switch (this->get_funct3()) {
                         case ECALL_F3:

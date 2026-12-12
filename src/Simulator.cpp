@@ -29,6 +29,17 @@ bool debug_session = false;
 bool mem_dump = false;
 uint32_t dump_addr_st = 0;
 uint32_t dump_addr_end = 0;
+bool console_mode = false;
+bool tohost_enabled = false;
+std::uint64_t tohost_address = 0;
+std::uint64_t max_time_ns = 0;
+bool sim_timed_out = false;
+
+/* Exit codes, so that scripts and CI can tell the result of a run */
+constexpr int EXIT_PASS = 0;
+constexpr int EXIT_TEST_FAIL = 1;
+constexpr int EXIT_NO_TOHOST = 2;
+constexpr int EXIT_TIMEOUT = 3;
 
 riscv_tlm::cpu_types_t cpu_type_opt = riscv_tlm::RV32;
 
@@ -62,7 +73,10 @@ public:
         }
 
 		Bus = new riscv_tlm::BusCtrl("BusCtrl");
-		trace = new riscv_tlm::peripherals::Trace("Trace");
+		if (tohost_enabled) {
+			Bus->setToHost(tohost_address);
+		}
+		trace = new riscv_tlm::peripherals::Trace("Trace", console_mode);
 		timer = new riscv_tlm::peripherals::Timer("Timer");
 
 		cpu->instr_bus.bind(Bus->cpu_instr_socket);
@@ -84,7 +98,8 @@ public:
 	}
 
 	~Simulator() override {
-	    if (mem_dump) {
+	    /* After a timeout t0/t1 do not hold the signature range: do not dump */
+	    if (mem_dump && !sim_timed_out) {
             MemoryDump();
         }
 		delete MainMemory;
@@ -106,7 +121,12 @@ private:
             dump_addr_end = cpu->getEndDumpAddress();
         }
 
-        std::cout << "from 0x" << std::hex << dump_addr_st << " to 0x" << dump_addr_end << "\n";
+        std::cout << "from 0x" << std::hex << dump_addr_st << " to 0x" << dump_addr_end << std::dec << "\n";
+
+        if (dump_addr_end <= dump_addr_st || dump_addr_end > riscv_tlm::Memory::SIZE) {
+            std::cout << "Invalid dump range, no signature written\n";
+            return;
+        }
         tlm::tlm_generic_payload trans;
         sc_core::sc_time delay;
         std::uint32_t data[4];
@@ -160,13 +180,23 @@ void process_arguments(int argc, char *argv[]) {
 	debug_session = false;
     cpu_type_opt = riscv_tlm::RV32;
 
-	while ((c = getopt(argc, argv, "DTE:B:L:f:R:?")) != -1) {
+	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:?")) != -1) {
 		switch (c) {
 		case 'D':
 			debug_session = true;
 			break;
         case 'T':
             mem_dump = true;
+            break;
+        case 'c':
+            console_mode = true;
+            break;
+        case 'H':
+            tohost_enabled = true;
+            tohost_address = std::strtoull(optarg, nullptr, 16);
+            break;
+        case 'M':
+            max_time_ns = std::strtoull(optarg, nullptr, 10);
             break;
         case 'B':
             dump_addr_st = std::strtoul (optarg, nullptr, 16);
@@ -215,15 +245,29 @@ void process_arguments(int argc, char *argv[]) {
             }
             break;
 		case '?':
-			std::cout << "Call ./RISCV_TLM -D -L <debuglevel> (0..3) filename.hex"
-					<< std::endl;
-			break;
+			std::cout << "Usage: ./RISCV_TLM [options] filename.hex\n"
+					<< "  -D              start a GDB debug session\n"
+					<< "  -L <level>      log level (0..3) to newlog.txt\n"
+					<< "  -R <32|64>      CPU type (default 32)\n"
+					<< "  -T              dump the signature region at the end\n"
+					<< "  -B <hex>/-E <hex> signature region start/end\n"
+					<< "  -c              console mode: Trace to stdout, no prompt at the end\n"
+					<< "  -H <hex>        tohost address: a write stops the run, 1 = pass\n"
+					<< "  -M <ns>         stop after this simulated time (timeout)\n"
+					<< "Exit codes: 0 pass, 1 test failed (tohost != 1),\n"
+					<< "            2 stopped without a tohost write (with -H), 3 timeout\n";
+			/* getopt also returns '?' for an unknown option (optopt is then set) */
+			exit(optopt != 0 ? EXIT_FAILURE : 0);
 		default:
 			std::cout << "unknown" << std::endl;
 		}
 	}
 
 	if (filename.empty()) {
+		if (optind >= argc) {
+			std::cerr << "No input file. Use -? for help" << std::endl;
+			exit(EXIT_FAILURE);
+		}
 		filename = std::string(argv[optind]);
 	}
 
@@ -253,8 +297,29 @@ int sc_main(int argc, char *argv[]) {
 	top = new Simulator("top", cpu_type_opt);
 
 	auto start = std::chrono::steady_clock::now();
-	sc_core::sc_start();
+	if (max_time_ns > 0) {
+		sc_core::sc_start(sc_core::sc_time(static_cast<double>(max_time_ns), sc_core::SC_NS));
+	} else {
+		sc_core::sc_start();
+	}
 	auto end = std::chrono::steady_clock::now();
+
+	int exit_code = EXIT_PASS;
+	if (sc_core::sc_get_status() != sc_core::SC_STOPPED) {
+		std::cout << "TIMEOUT: simulation did not finish within " << max_time_ns << " ns" << std::endl;
+		exit_code = EXIT_TIMEOUT;
+		sim_timed_out = true;
+	} else if (tohost_enabled) {
+		if (!top->Bus->toHostWritten()) {
+			std::cout << "FAIL: simulation stopped without a write to tohost" << std::endl;
+			exit_code = EXIT_NO_TOHOST;
+		} else if (top->Bus->toHostValue() != 1) {
+			std::cout << "FAIL: test " << (top->Bus->toHostValue() >> 1) << " failed" << std::endl;
+			exit_code = EXIT_TEST_FAIL;
+		} else {
+			std::cout << "PASS" << std::endl;
+		}
+	}
 
 	std::chrono::duration<double> elapsed_seconds = end - start;
     double instructions = static_cast<double>(perf->getInstructions()) / elapsed_seconds.count();
@@ -262,7 +327,7 @@ int sc_main(int argc, char *argv[]) {
 	std::cout << "Total elapsed time: " << elapsed_seconds.count() << "s" << std::endl;
 	std::cout << "Simulated " << int(std::round(instructions)) << " instr/sec" << std::endl;
 
-	if (!mem_dump)
+	if (!mem_dump && !console_mode && isatty(STDIN_FILENO))
     {
         std::cout << "Press Enter to finish" << std::endl;
         std::cin.ignore();
@@ -271,5 +336,5 @@ int sc_main(int argc, char *argv[]) {
 	// call all destructors, clean exit.
 	delete top;
 
-	return 0;
+	return exit_code;
 }

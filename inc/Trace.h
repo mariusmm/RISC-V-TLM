@@ -37,7 +37,7 @@ namespace riscv_tlm::peripherals {
         * @brief Constructor
         * @param name Module name
         */
-        explicit Trace(sc_core::sc_module_name const &name);
+        explicit Trace(sc_core::sc_module_name const &name, bool console = false);
 
         /**
         * @brief Destructor
@@ -56,9 +56,10 @@ namespace riscv_tlm::peripherals {
 
         void xtermSetup();
 
-        int ptSlave{};
-        int ptMaster{};
-        int xtermPid{};
+        int ptSlave{-1};
+        int ptMaster{-1};
+        int xtermPid{-1};
+        int out_fd{-1};
     };
 }
 #endif

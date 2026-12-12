@@ -6,7 +6,7 @@
 This is another RISC-V ISA simulator, this is coded in SystemC + TLM-2.
 It supports RV32IMAC and RV64IMAC Instruction set.
 
-[![travis](https://api.travis-ci.com/mariusmm/RISC-V-TLM.svg?branch=master)](https://app.travis-ci.com/github/mariusmm/RISC-V-TLM)
+[![CI](https://github.com/mariusmm/RISC-V-TLM/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mariusmm/RISC-V-TLM/actions/workflows/ci.yml)
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/0f7ccc8435f14ce2b241b3bfead772a2)](https://www.codacy.com/gh/mariusmm/RISC-V-TLM/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=mariusmm/RISC-V-TLM&amp;utm_campaign=Badge_Grade)
 [![Coverity Scan Build Status](https://img.shields.io/coverity/scan/18772.svg)](https://scan.coverity.com/projects/mariusmm-risc-v-tlm)
 [![license](https://img.shields.io/badge/license-GNU--3.0-green.svg)](https://github.com/mariusmm/RISC-V-TLM/blob/master/LICENSE)
@@ -51,7 +51,7 @@ Brief description of the modules:
 * Memory: Memory highly based on TLM-2 example with read file capability
 * Registers: Implements the register file, PC register & CSR registers
 * Instruction: Decodes instruction type and keeps instruction field
-* BASE_ISA: Executes Base ISA, Zifencei and Zicsr.
+* BASE_ISA: Executes Base ISA, Zifencei (FENCE.I) and Zicsr. Misaligned load/store raise traps (LOAD_ADDR_MISALIGN / STORE_AMO_ADDR_MISALIGN) per RISC-V option.
   * C_extension: Decodes & Executes Compressed instructions (C extension)
   * M_extension: Decodes & Executes Multiplication and Division instructions (M extension)
   * A_extension: Decodes & Executes Atomic instructions (A extension)
@@ -180,6 +180,17 @@ make
 
 -R 32 or 64 to choose 32-bit or 64-bit architecture
 
+-T dump the signature region (riscv-arch-test) at the end of the simulation
+
+-c console mode: the Trace peripheral writes to stdout instead of an xterm, and the simulator does not wait for Enter at the end.
+Without a `DISPLAY` (e.g. in CI) the Trace peripheral always writes to stdout
+
+-H address (hex) of `tohost`: a write to it stops the simulation; the value 1 means pass, any other value means fail (riscv-tests convention)
+
+-M ns: stop the simulation after this simulated time (timeout)
+
+Exit codes: 0 pass (or normal end), 1 test failed (`tohost` != 1), 2 stopped without a write to `tohost` (with -H), 3 timeout
+
 ## Cross-compiler
 It is possible to use gcc as risc-v compiler. Follow the instructions (from https://github.com/riscv/riscv-gnu-toolchain):
 ~~~sh
@@ -263,6 +274,29 @@ Performance is not affected by running the simulator inside the container
 
 ## Test
 See [Test page](Test) for more information.
+
+### Continuous integration
+Every pull request runs `.github/workflows/ci.yml`:
+
+| Job | What it checks |
+| --- | --- |
+| Build | GCC and Clang, warnings are errors |
+| riscv-tests | RV32 and RV64 `ui`, `um`, `ua`, `uc`, `mi` (`ci/run-riscv-tests.sh`) |
+| riscv-arch-test | RV32 and RV64 I, M, C, Zifencei, privilege, compared with the reference signatures (`ci/run-arch-test.sh`) |
+| Example programs | the programs in `tests/` build, run and print the expected output (`ci/run-smoke-tests.sh`) |
+| Sanitizers | riscv-tests and riscv-arch-test on an ASan + UBSan build |
+| Docker image | the image builds from the pull request's code |
+
+Tests that fail today are listed in `ci/riscv-tests/xfail-*.txt` and `ci/arch-test/xfail-*.txt`, and known sanitizer findings in
+`ci/ubsan.supp` and `ci/lsan.supp`. A job fails on a new failure, and also when a listed test passes: remove it from the list in
+the same pull request.
+
+The scripts run locally too. They use the `riscv-none-elf-` toolchain by default; set `RISCV_PREFIX` for another one, e.g.:
+```sh
+git clone https://github.com/riscv-software-src/riscv-tests.git && git -C riscv-tests submodule update --init env
+RISCV_PREFIX=riscv64-unknown-elf- ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 32
+```
+The pinned commits of riscv-tests and riscv-arch-test are in the workflow file.
 
 In the asm directory there are some basic assembly examples.
 

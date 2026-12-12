@@ -5,7 +5,7 @@
 ## cmake ../ -DCMAKE_CXX_STANDARD=17
 ## make
 
-cmake_minimum_required(VERSION 3.1)
+cmake_minimum_required(VERSION 3.16)
 project(RISCV_TLM)
 
 # specify the C++ standard
@@ -14,10 +14,34 @@ set(CMAKE_CXX_STANDARD_REQUIRED True)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-set(CMAKE_PREFIX_PATH $ENV{BOOST_ROOT};$ENV{SYSTEMC_HOME};$ENV{SPDLOG_HOME})
+# Prefer local systemc-3.0.2 if SYSTEMC_HOME is not set
+set(_SYSTEMC_PREFIX "$ENV{SYSTEMC_HOME}")
+if(NOT _SYSTEMC_PREFIX AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/systemc-3.0.2/build")
+  set(_SYSTEMC_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/systemc-3.0.2/build")
+endif()
+set(CMAKE_PREFIX_PATH ${_SYSTEMC_PREFIX};$ENV{BOOST_ROOT};$ENV{SYSTEMC_HOME};$ENV{SPDLOG_HOME})
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_compile_options(-O3 -g -Wall -Wextra -Wunused-function -Wpedantic)
+
+# The code uses [[likely]]/[[unlikely]] (C++20) in C++17 mode; GCC accepts them silently
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options(-Wno-c++20-attribute-extensions)
+endif()
+# SC_HAS_PROCESS is deprecated in SystemC 3 but still needed for SystemC 2.3
+add_compile_definitions(SC_ALLOW_DEPRECATED_IEEE_API)
+
+option(RISCV_TLM_WERROR "Treat compiler warnings as errors" OFF)
+if (RISCV_TLM_WERROR)
+    add_compile_options(-Werror)
+endif()
+
+# Sanitizers for CI, e.g. -DRISCV_TLM_SANITIZE=address,undefined
+set(RISCV_TLM_SANITIZE "" CACHE STRING "Comma-separated list of sanitizers to enable")
+if (RISCV_TLM_SANITIZE)
+    add_compile_options(-fsanitize=${RISCV_TLM_SANITIZE} -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=${RISCV_TLM_SANITIZE})
+endif()
 
 include_directories(./inc/)
 file(GLOB SRC "./src/*.cpp")

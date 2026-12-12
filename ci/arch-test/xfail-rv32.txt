@@ -1,0 +1,9 @@
+# riscv-arch-test known to fail on RV32. One test per line; text after the name is a comment.
+# Remove a line in the same change that makes the test pass.
+rv32i_m/C/cebreak-01                 EBREAK stops the simulation instead of only trapping
+rv32i_m/privilege/ebreak             EBREAK stops the simulation instead of only trapping
+rv32i_m/privilege/misalign-lh-01         reference assumes misaligned access in hardware; the model traps (also allowed)
+rv32i_m/privilege/misalign-lhu-01        reference assumes misaligned access in hardware; the model traps (also allowed)
+rv32i_m/privilege/misalign-lw-01         reference assumes misaligned access in hardware; the model traps (also allowed)
+rv32i_m/privilege/misalign-sh-01         reference assumes misaligned access in hardware; the model traps (also allowed)
+rv32i_m/privilege/misalign-sw-01         reference assumes misaligned access in hardware; the model traps (also allowed)

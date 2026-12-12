@@ -159,6 +159,13 @@ namespace riscv_tlm {
                         address = std::stoi(line.substr(3, 4), nullptr, 16);
                         address = address + extended_address + memory_offset;
 
+                        if (static_cast<std::uint64_t>(address) + byte_count > Memory::SIZE) {
+                            std::cerr << "HEX record at 0x" << std::hex << address << std::dec
+                                      << " is outside memory (size 0x" << std::hex << Memory::SIZE
+                                      << std::dec << ")" << std::endl;
+                            SC_REPORT_ERROR("Memory", "HEX record outside memory");
+                            continue;
+                        }
                         for (int i = 0; i < byte_count; i++) {
                             mem[address + i] = stol(line.substr(9 + (i * 2), 2),
                                                     nullptr, 16);

@@ -15,7 +15,8 @@ namespace riscv_tlm {
         register_bank = new Registers<BaseType>();
         mem_intf = new MemoryInterface();
         register_bank->setPC(PC);
-        register_bank->setValue(Registers<BaseType>::sp, (Memory::SIZE / 4) - 1);
+        /* Stack at the top of RAM, 16-byte aligned as the ABI requires */
+        register_bank->setValue(Registers<BaseType>::sp, Memory::SIZE - 16);
 
         int_cause = 0;
 
@@ -35,27 +36,27 @@ namespace riscv_tlm {
 
     CPURV64::~CPURV64() {
         if (register_bank) {
-            delete register_bank;
+        delete register_bank;
             register_bank = nullptr;
         }
         if (mem_intf) {
-            delete mem_intf;
+        delete mem_intf;
             mem_intf = nullptr;
         }
         if (base_inst) {
-            delete base_inst;
+        delete base_inst;
             base_inst = nullptr;
         }
         if (c_inst) {
-            delete c_inst;
+        delete c_inst;
             c_inst = nullptr;
         }
         if (m_inst) {
-            delete m_inst;
+        delete m_inst;
             m_inst = nullptr;
         }
         if (a_inst) {
-            delete a_inst;
+        delete a_inst;
             a_inst = nullptr;
         }
         // m_qk is handled by base class destructor

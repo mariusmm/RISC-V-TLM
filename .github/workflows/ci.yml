@@ -1,0 +1,205 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ master ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned test suites: update these on purpose, together with the known-failure lists in ci/
+  RISCV_TESTS_COMMIT: 61d7d4863db26c864aeeb84c8381b614b762085e
+  ARCH_TEST_COMMIT: 6f7f47bdc61c0c51c0cbf75789678a1235eeefc2
+
+jobs:
+  build:
+    name: Build (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DRISCV_TLM_WERROR=ON
+      - name: Build
+        run: cmake --build build
+      - name: Upload simulator
+        if: matrix.compiler == 'gcc'
+        uses: actions/upload-artifact@v4
+        with:
+          name: RISCV_TLM
+          path: build/RISCV_TLM
+          retention-days: 3
+
+  riscv-tests:
+    name: riscv-tests (RV${{ matrix.xlen }})
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        xlen: [ 32, 64 ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          toolchain: "true"
+      - uses: actions/download-artifact@v4
+        with:
+          name: RISCV_TLM
+          path: build
+      - run: chmod +x build/RISCV_TLM
+      - name: Check out riscv-tests
+        uses: actions/checkout@v4
+        with:
+          repository: riscv-software-src/riscv-tests
+          ref: ${{ env.RISCV_TESTS_COMMIT }}
+          path: riscv-tests
+          submodules: true
+      - name: Run riscv-tests
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests ${{ matrix.xlen }}
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: riscv-tests-rv${{ matrix.xlen }}-logs
+          path: build/riscv-tests/**/*.log
+
+  arch-test:
+    name: riscv-arch-test (RV${{ matrix.xlen }})
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        xlen: [ 32, 64 ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          toolchain: "true"
+      - uses: actions/download-artifact@v4
+        with:
+          name: RISCV_TLM
+          path: build
+      - run: chmod +x build/RISCV_TLM
+      - name: Check out riscv-arch-test
+        uses: actions/checkout@v4
+        with:
+          repository: riscv-non-isa/riscv-arch-test
+          ref: ${{ env.ARCH_TEST_COMMIT }}
+          path: riscv-arch-test
+      - name: Patch riscv-arch-test for recent binutils
+        run: git -C riscv-arch-test apply "$GITHUB_WORKSPACE/ci/arch-test/arch_test_jalr_x0.patch"
+      - name: Run riscv-arch-test
+        run: ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test ${{ matrix.xlen }}
+      - name: Upload logs and signature diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arch-test-rv${{ matrix.xlen }}-logs
+          path: |
+            build/arch-test/**/*.log
+            build/arch-test/**/*.diff
+
+  smoke:
+    name: Example programs
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          toolchain: "true"
+      - uses: actions/download-artifact@v4
+        with:
+          name: RISCV_TLM
+          path: build
+      - run: chmod +x build/RISCV_TLM
+      - name: Run example programs
+        run: ci/run-smoke-tests.sh build/RISCV_TLM
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-logs
+          path: build/smoke/*.log
+
+  sanitizers:
+    name: Sanitizers (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    env:
+      # Known findings are listed in these files; anything else fails the job
+      UBSAN_OPTIONS: suppressions=${{ github.workspace }}/ci/ubsan.supp:print_stacktrace=1:halt_on_error=1
+      LSAN_OPTIONS: suppressions=${{ github.workspace }}/ci/lsan.supp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          toolchain: "true"
+      - name: Build with sanitizers
+        id: build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRISCV_TLM_SANITIZE=address,undefined
+          cmake --build build
+      - name: Check out riscv-tests
+        uses: actions/checkout@v4
+        with:
+          repository: riscv-software-src/riscv-tests
+          ref: ${{ env.RISCV_TESTS_COMMIT }}
+          path: riscv-tests
+          submodules: true
+      - name: Check out riscv-arch-test
+        uses: actions/checkout@v4
+        with:
+          repository: riscv-non-isa/riscv-arch-test
+          ref: ${{ env.ARCH_TEST_COMMIT }}
+          path: riscv-arch-test
+      - name: Patch riscv-arch-test for recent binutils
+        run: git -C riscv-arch-test apply "$GITHUB_WORKSPACE/ci/arch-test/arch_test_jalr_x0.patch"
+      - name: riscv-tests RV32
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 32
+      - name: riscv-tests RV64
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64
+      - name: riscv-arch-test RV32
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test 32
+      - name: riscv-arch-test RV64
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test 64
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanitizer-logs
+          path: |
+            build/riscv-tests/**/*.log
+            build/arch-test/**/*.log
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Docker image from this checkout
+        run: docker build . --file Dockerfile --tag riscv-tlm:ci
+      - name: Run the simulator in the image
+        run: docker run --rm riscv-tlm:ci RISCV_TLM -?

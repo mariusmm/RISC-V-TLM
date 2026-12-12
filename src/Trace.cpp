@@ -41,6 +41,8 @@ namespace riscv_tlm::peripherals {
         argv[2] = nullptr;
 
         execvp("xterm", argv);
+        /* execvp only returns on error: never continue the simulation in the child */
+        _exit(1);
     }
 
     void Trace::xtermKill() {
@@ -89,12 +91,18 @@ namespace riscv_tlm::peripherals {
 
     SC_HAS_PROCESS(Trace);
 
-    Trace::Trace(sc_core::sc_module_name const &name) :
+    Trace::Trace(sc_core::sc_module_name const &name, bool console) :
             sc_module(name), socket("socket") {
 
         socket.register_b_transport(this, &Trace::b_transport);
 
-        xtermSetup();
+        /* Without a display (e.g. in CI) there is no xterm: write to stdout */
+        if (console || std::getenv("DISPLAY") == nullptr) {
+            out_fd = STDOUT_FILENO;
+        } else {
+            xtermSetup();
+            out_fd = ptSlave;
+        }
     }
 
     Trace::~Trace() {
@@ -107,7 +115,7 @@ namespace riscv_tlm::peripherals {
         unsigned char *ptr = trans.get_data_ptr();
         delay = sc_core::SC_ZERO_TIME;
 
-        ssize_t a = write(ptSlave, ptr, 1);
+        ssize_t a = write(out_fd, ptr, 1);
         (void) a;
 
         trans.set_response_status(tlm::TLM_OK_RESPONSE);

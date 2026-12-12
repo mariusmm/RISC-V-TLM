@@ -17,7 +17,8 @@ namespace riscv_tlm {
         register_bank = new Registers<BaseType>();
         mem_intf = new MemoryInterface();
         register_bank->setPC(PC);
-        register_bank->setValue(Registers<BaseType>::sp, (Memory::SIZE / 4) - 1);
+        /* Stack at the top of RAM, 16-byte aligned as the ABI requires */
+        register_bank->setValue(Registers<BaseType>::sp, Memory::SIZE - 16);
 
         int_cause = 0;
 

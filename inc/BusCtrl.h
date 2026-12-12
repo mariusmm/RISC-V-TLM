@@ -84,7 +84,34 @@ namespace riscv_tlm {
         virtual void b_transport(tlm::tlm_generic_payload &trans,
                                  sc_core::sc_time &delay);
 
+        /**
+         * @brief Set the tohost address (riscv-tests convention)
+         *
+         * A write to this address stops the simulation and stores the
+         * written value: 1 means pass, (n << 1) | 1 means test n failed.
+         * @param address tohost address
+         */
+        void setToHost(std::uint64_t address) {
+            tohost_enabled = true;
+            tohost_address = address;
+        }
+
+        /**
+         * @brief True when the program wrote to the tohost address
+         */
+        bool toHostWritten() const { return tohost_written; }
+
+        /**
+         * @brief Value written to the tohost address
+         */
+        std::uint64_t toHostValue() const { return tohost_value; }
+
     private:
+        bool tohost_enabled = false;
+        std::uint64_t tohost_address = 0;
+        bool tohost_written = false;
+        std::uint64_t tohost_value = 0;
+
         bool instr_direct_mem_ptr(tlm::tlm_generic_payload &,
                                   tlm::tlm_dmi &dmi_data);
 

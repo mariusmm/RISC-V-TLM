@@ -1,0 +1,4 @@
+# Known memory leaks, found by the sanitizer CI job. Remove a line when the leak is fixed.
+# Timer::run allocates a new interrupt payload for every timer interrupt and never frees it.
+leak:riscv_tlm::peripherals::Timer::run
+leak:tlm::tlm_generic_payload::tlm_generic_payload

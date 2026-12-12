@@ -1,0 +1,7 @@
+# riscv-tests known to fail on RV32. One test name per line; text after the name is a comment.
+# Remove a line in the same change that makes the test pass.
+rv32ui-p-ma_data            misaligned load/store: the model traps, the test expects hardware support or emulation
+rv32mi-p-breakpoint         no trigger module (tselect/tdata1)
+rv32mi-p-instret_overflow   minstret/minstreth write and overflow
+rv32mi-p-sbreak             EBREAK stops the simulation instead of only trapping
+rv32mi-p-shamt              illegal SLLI shamt stops the simulation instead of only trapping
