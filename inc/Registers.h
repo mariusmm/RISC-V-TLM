@@ -27,7 +27,9 @@ namespace riscv_tlm {
 #define MISA_C_EXTENSION (1 << 2)
 #define MISA_I_BASE (1 << 8)
 #define MISA_M_EXTENSION (1 << 12)
+/* misa.MXL: 1 = 32-bit (bits 31:30), 2 = 64-bit (bits 63:62) */
 #define MISA_MXL (1 << 30)
+#define MISA_MXL_64 (2ULL << 62)
 
 #define CSR_MVENDORID (0xF11)
 #define CSR_MARCHID (0xF12)
@@ -273,10 +275,10 @@ namespace riscv_tlm {
             switch (csr) {
                 case CSR_CYCLE:
                 case CSR_MCYCLE:
-                    ret_value = static_cast<std::uint64_t>(sc_core::sc_time(
+                    /* RV64 reads all 64 bits; RV32 reads the low half (high half in CYCLEH) */
+                    ret_value = static_cast<T>(static_cast<std::uint64_t>(sc_core::sc_time(
                             sc_core::sc_time_stamp()
-                            - sc_core::sc_time(sc_core::SC_ZERO_TIME)).to_double())
-                                & 0x00000000FFFFFFFF;
+                            - sc_core::sc_time(sc_core::SC_ZERO_TIME)).to_double()));
                     break;
                 case CSR_CYCLEH:
                 case CSR_MCYCLEH:
@@ -286,10 +288,9 @@ namespace riscv_tlm {
                                                                    >> 32 & 0x00000000FFFFFFFF);
                     break;
                 case CSR_TIME:
-                    ret_value = static_cast<std::uint64_t>(sc_core::sc_time(
+                    ret_value = static_cast<T>(static_cast<std::uint64_t>(sc_core::sc_time(
                             sc_core::sc_time_stamp()
-                            - sc_core::sc_time(sc_core::SC_ZERO_TIME)).to_double())
-                                & 0x00000000FFFFFFFF;
+                            - sc_core::sc_time(sc_core::SC_ZERO_TIME)).to_double()));
                     break;
                 case CSR_TIMEH:
                     ret_value = static_cast<std::uint32_t>((std::uint64_t) (sc_core::sc_time(
@@ -313,6 +314,11 @@ namespace riscv_tlm {
             /* @FIXME: rv32mi-p-ma_fetch tests doesn't allow MISA to be writable,
              * but Volume II: Privileged Architecture v1.10 says MISA is writable (?)
              */
+            if (csr == CSR_MSTATUS) {
+                /* MPP is WARL: with only M-mode implemented it always reads M (3).
+                 * Remove when S and U modes exist (#33). */
+                value |= static_cast<T>(0x3 << 11);
+            }
             if (csr != CSR_MISA) {
                 CSR[csr] = value;
             }
@@ -337,7 +343,7 @@ namespace riscv_tlm {
         /**
          * CSR registers (4096 maximum)
          */
-        std::unordered_map<T, unsigned int> CSR;
+        std::unordered_map<int, T> CSR;
 
         Performance *perf;
 

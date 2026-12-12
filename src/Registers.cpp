@@ -14,7 +14,7 @@ namespace riscv_tlm {
     void Registers<std::uint32_t>::initCSR() {
         CSR[CSR_MISA] = MISA_MXL | MISA_M_EXTENSION | MISA_C_EXTENSION
                         | MISA_A_EXTENSION | MISA_I_BASE;
-        CSR[CSR_MSTATUS] = MISA_MXL;
+        CSR[CSR_MSTATUS] = 0x3 << 11;   /* MPP = M: only M-mode is implemented */
         CSR[CSR_UEPC] = 0;
         CSR[CSR_USTATUS] = 0;
     }
@@ -102,9 +102,10 @@ namespace riscv_tlm {
 
     template<>
     void Registers<std::uint64_t>::initCSR() {
-        CSR[CSR_MISA] = (((std::uint64_t) 0x02) << 30) | MISA_M_EXTENSION | MISA_C_EXTENSION
+        CSR[CSR_MISA] = MISA_MXL_64 | MISA_M_EXTENSION | MISA_C_EXTENSION
                         | MISA_A_EXTENSION | MISA_I_BASE;
-        CSR[CSR_MSTATUS] = MISA_MXL;
+        /* UXL/SXL stay 0 until S and U modes exist (#33) */
+        CSR[CSR_MSTATUS] = 0x3 << 11;   /* MPP = M: only M-mode is implemented */
         CSR[CSR_UEPC] = 0;
         CSR[CSR_USTATUS] = 0;
     }

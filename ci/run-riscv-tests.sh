@@ -8,6 +8,8 @@
 #   WORK_DIR      build/output directory (default build/riscv-tests)
 #   MAX_NS        simulated-time limit per test in ns (default 50000000)
 #
+# Tests in ci/riscv-tests/local/rv<XLEN><suite>/ (same format, this repo's own)
+# run with the suite and are named rv<XLEN><suite>-local-<name>.
 # Each test passes when the simulator exits with code 0 (tohost == 1).
 # ci/riscv-tests/xfail-rv<XLEN>.txt lists tests that are known to fail.
 # The script fails when a test outside that list fails, and when a test
@@ -40,8 +42,12 @@ for suite in "${SUITES[@]}"; do
         uc) MARCH=rv${XLEN}imac_zicsr_zifencei ;;
         *)  MARCH=rv${XLEN}ima_zicsr_zifencei ;;
     esac
-    for src in "$TESTS_DIR"/isa/rv${XLEN}${suite}/*.S; do
-        name=rv${XLEN}${suite}-p-$(basename "$src" .S)
+    for src in "$TESTS_DIR"/isa/rv${XLEN}${suite}/*.S "$ROOT"/ci/riscv-tests/local/rv${XLEN}${suite}/*.S; do
+        [ -f "$src" ] || continue
+        case $src in
+            "$ROOT"/ci/*) name=rv${XLEN}${suite}-local-$(basename "$src" .S) ;;
+            *)            name=rv${XLEN}${suite}-p-$(basename "$src" .S) ;;
+        esac
         elf=$WORK/$name.elf
         log=$WORK/$name.log
         if ! "${PREFIX}gcc" -march=$MARCH -mabi=$ABI -static -mcmodel=medany \
