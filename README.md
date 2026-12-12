@@ -382,6 +382,10 @@ build/RISCV_TLM -P linux -R 64 -s 80000000 -l build/linux/fw_jump.bin@80000000 -
 The boot to `/init` takes about 6 seconds. When Linux powers off (through SBI and the `syscon-poweroff` test device at
 0x100000), the simulator ends with exit code 0.
 
+`WFI` stops fetching until an interrupt is pending and enabled in `mie` (in both profiles). In the `linux` profile the
+idle time then runs at the host's pace, not faster: an idle shell hardly uses the host CPU, and `sleep 1` takes about one
+second. Busy code still runs as fast as the simulator can.
+
 ## Documentation
 The code is documented using doxygen. In the doc folder there is a Doxygen.cfg
 file ready to be used.

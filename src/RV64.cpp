@@ -160,6 +160,22 @@ namespace riscv_tlm {
         return breakpoint;
     }
 
+    void CPURV64::waitForInterrupt() {
+        if (!register_bank->takeWaitForInterrupt()) [[likely]] {
+            return;
+        }
+        /* With every interrupt disabled in mie nothing could end it: WFI is then a no-op */
+        if (!register_bank->anyInterruptEnabled()) {
+            return;
+        }
+        startWfiPacing();
+        while (!register_bank->wakeUpPending()) {
+            waitIrqEvent(register_bank->hasSupervisor());
+        }
+        /* The interrupt is taken (if enabled) before the next instruction */
+        cpu_process_IRQ();
+    }
+
     void CPURV64::call_interrupt(tlm::tlm_generic_payload &m_trans,
                               sc_core::sc_time &delay) {
         /* The device sends its mcause value (interrupt bit and code) as a 32-bit word */

@@ -89,7 +89,7 @@ static int read_line(char *line, int size) {
 
 static void shell(void) {
     char line[256];
-    put("Commands: uname, cpuinfo, interrupts, meminfo, cat <file>, echo <text>, poweroff\n");
+    put("Commands: uname, cpuinfo, interrupts, meminfo, uptime, cat <file>, echo <text>, sleep <s>, poweroff\n");
     for (;;) {
         put("tlm# ");
         if (read_line(line, sizeof(line)) < 0) {
@@ -103,6 +103,15 @@ static void shell(void) {
             cat("/proc/interrupts");
         } else if (strcmp(line, "meminfo") == 0) {
             cat("/proc/meminfo");
+        } else if (strcmp(line, "uptime") == 0) {
+            cat("/proc/uptime");
+        } else if (strncmp(line, "sleep ", 6) == 0) {
+            /* /proc/uptime before and after: the simulated time the sleep took */
+            put("sleep start: ");
+            cat("/proc/uptime");
+            sleep(atoi(line + 6));
+            put("sleep end: ");
+            cat("/proc/uptime");
         } else if (strncmp(line, "cat ", 4) == 0) {
             cat(line + 4);
         } else if (strncmp(line, "echo ", 5) == 0) {

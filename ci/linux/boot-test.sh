@@ -59,7 +59,7 @@ send() {   # command: wait for prompt number $prompts, then type the command
     prompts=$((prompts + 1))
 }
 prompts=1
-for command in "uname" "echo hello from the console" "interrupts" "cat /proc/version" "poweroff"; do
+for command in "uname" "echo hello from the console" "interrupts" "cat /proc/version" "sleep 2" "poweroff"; do
     send "$command" || break
 done
 exec 3>&-
@@ -68,6 +68,11 @@ rc=$?
 rm -f "$fifo"
 missing=$(expect_in "$log" "^Linux 6\.[0-9.]+ riscv64" "^hello from the console" \
           "SiFive PLIC +10 .*ttyS0" "^Linux version" "^Power off")
+# "sleep 2" takes 2 s of simulated time (the timer interrupt ends it; the CPU waits in WFI)
+slept=$(grep -aoE "^sleep (start|end): [0-9.]+" "$log" | awk '{print $3}' | paste -sd' ')
+if ! awk -v t="$slept" 'BEGIN { n = split(t, v, " "); d = v[2] - v[1]; exit !(n == 2 && d >= 1.99 && d < 2.2) }'; then
+    missing="$missing sleep 2 took 2 s (uptimes: $slept)"
+fi
 if [ $rc -ne 0 ] || [ -n "$missing" ]; then
     echo "FAIL  shell (exit code $rc, missing:$missing, see $log)"; status=1
 else

@@ -1702,6 +1702,8 @@ namespace riscv_tlm {
             }
 
             this->logger->debug("{} ns. PC: 0x{:x}. WFI", sc_core::sc_time_stamp().value(), this->regs->getPC());
+            /* The CPU thread stops fetching until an interrupt is pending (after this instruction) */
+            this->regs->requestWaitForInterrupt();
             return true;
         }
 

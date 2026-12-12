@@ -6,6 +6,7 @@
  */
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <cstring>
+#include <thread>
 
 #include "CPU.h"
 
@@ -87,6 +88,25 @@ namespace riscv_tlm {
         }
     }
 
+    void CPU::startWfiPacing() {
+        wfi_host_start = std::chrono::steady_clock::now();
+        wfi_sim_start = sc_core::sc_time_stamp();
+    }
+
+    void CPU::waitIrqEvent(bool real_time) {
+        /* Long against an instruction, short against a timer tick and a person's typing */
+        static constexpr double WFI_TIMEOUT_US = 1000.0;
+        if (real_time) {
+            /* Sleep while the simulated idle time is ahead of the host's */
+            auto sim_idle = std::chrono::duration<double>((sc_core::sc_time_stamp() - wfi_sim_start).to_seconds());
+            auto host_idle = std::chrono::steady_clock::now() - wfi_host_start;
+            if (sim_idle > host_idle) {
+                std::this_thread::sleep_for(sim_idle - host_idle);
+            }
+        }
+        sc_core::wait(sc_core::sc_time(WFI_TIMEOUT_US, sc_core::SC_US), irq_event);
+    }
+
     [[noreturn]] void CPU::CPU_thread() {
 
         while (true) {
@@ -96,6 +116,9 @@ namespace riscv_tlm {
 
             /* Process IRQ (if any) */
             cpu_process_IRQ();
+
+            /* WFI: no instruction until an interrupt is pending */
+            waitForInterrupt();
 
             /* Fixed instruction time to 10 ns (i.e. 100 MHz) */
 //#define USE_QK
