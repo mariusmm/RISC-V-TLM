@@ -205,6 +205,8 @@ namespace riscv_tlm {
          */
         bool cpu_process_IRQ() override;
 
+        void waitForInterrupt() override;
+
         /**
          * @brief callback for IRQ simple socket
          * @param trans transaction to perform (empty)
@@ -212,8 +214,6 @@ namespace riscv_tlm {
          *
          * it triggers an IRQ when called
          */
-        void waitForInterrupt() override;
-
         void call_interrupt(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) override;
 
@@ -270,6 +270,8 @@ namespace riscv_tlm {
          */
         bool cpu_process_IRQ() override;
 
+        void waitForInterrupt() override;
+
         /**
          * @brief callback for IRQ simple socket
          * @param trans transaction to perform (empty)
@@ -277,8 +279,6 @@ namespace riscv_tlm {
          *
          * it triggers an IRQ when called
          */
-        void waitForInterrupt() override;
-
         void call_interrupt(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) override;
 
