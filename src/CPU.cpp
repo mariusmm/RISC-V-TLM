@@ -23,7 +23,7 @@ namespace riscv_tlm {
         dmi_ptr_valid = false;
 
 
-        irq_line_socket.register_b_transport(this, &CPU::call_interrupt);
+        irq_line_socket.register_b_transport(this, &CPU::irq_b_transport);
 
         trans.set_command(tlm::TLM_READ_COMMAND);
 

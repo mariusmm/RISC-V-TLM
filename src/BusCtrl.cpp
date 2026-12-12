@@ -53,11 +53,19 @@ namespace riscv_tlm {
             return;
         }
 
+        if (!legacy_map && address - platform::CLINT_BASE < platform::CLINT_SIZE) {
+            clint_socket->b_transport(trans, delay);
+            return;
+        }
+
         switch (address / 4) {
             case TIMER_MEMORY_ADDRESS_HI / 4:
             case TIMER_MEMORY_ADDRESS_LO / 4:
             case TIMERCMP_MEMORY_ADDRESS_HI / 4:
             case TIMERCMP_MEMORY_ADDRESS_LO / 4:
+                if (!legacy_map) {
+                    break;
+                }
                 timer_socket->b_transport(trans, delay);
                 return;
             case TRACE_MEMORY_ADDRESS / 4:
@@ -67,7 +75,7 @@ namespace riscv_tlm {
                 break;
         }
 
-        if (legacy_tohost_enabled && address >= TO_HOST_ADDRESS) {
+        if (legacy_map && address >= TO_HOST_ADDRESS) {
             std::cout << "To host\n" << std::flush;
             sc_core::sc_stop();
             return;
