@@ -102,7 +102,7 @@ and CI fails if one of them starts to pass without being removed from the list.
 
 | Deviation | Profiles | Tests |
 | --- | --- | --- |
-| Misaligned loads and stores raise address-misaligned exceptions. The specification allows this, but the tests expect hardware support or emulation. | both | `rv*ui-p-ma_data`, `rv*ui-v-ma_data`, arch-test `misalign-l*`/`misalign-s*` |
+| Misaligned loads and stores raise address-misaligned exceptions. The specification allows this, but the tests expect hardware support or emulation. | both | `rv*ui-p-ma_data`, `rv*ui-v-ma_data` |
 | No trigger module (`tselect`, `tdata1`–`3`) | both | `rv*mi-p-breakpoint` |
 | On RV32, a write to `minstret`/`minstreth` and their overflow are not modelled as the test expects | both | `rv32mi-p-instret_overflow` |
 | `EBREAK` and `C.EBREAK` stop the simulation instead of only trapping (bare-metal convention) | `embedded` | `rv*mi-p-sbreak`, arch-test `ebreak`, `cebreak-01` |

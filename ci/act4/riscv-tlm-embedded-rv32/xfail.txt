@@ -1,29 +1,27 @@
 # ACT4 tests that fail today on this configuration (ci/run-act4.sh fails on any other failure,
 # and on a test listed here that passes: then remove it).
 
-# mstatus keeps writes to bits that are read-only zero here (WPRI, FS, XS, VS, SD); mret clears MPRV when MPP != M (privileged 1.12; the configuration is 1.11)
+# #77 mstatus keeps writes to bits that are read-only zero here (WPRI, FS, XS, VS, SD); mret clears MPRV when MPP != M (privileged 1.12; the configuration is 1.11)
 Sm_mcsr_access-00
 Sm_mcsr_walk-00
 Sm_mstatus_sd-00
 Sm_xret-00
 
-# mtvec/stvec keep the reserved MODE values 2 and 3; mie keeps MSIE/MTIE/MEIE where no interrupt is declared (embedded)
+# #78 mtvec/stvec keep the reserved MODE values 2 and 3; mie keeps MSIE/MTIE/MEIE where no interrupt is declared (embedded)
 Sm_mcsr_walk-01
 
-# Counters: mcycle and minstret ignore writes; cycle, instret and time do not count as Sail expects
+# #79 Counters: mcycle and minstret ignore writes; cycle, instret and time do not count as Sail expects
 Sm_Zicntr-00
 Sm_mcsr_cntr-00
 Zicntr-csrrc-00
 Zicntr-csrrs-00
 
-# An SC that traps (access fault, misaligned, page fault) still writes rd
+# #80 An SC that traps (access fault, misaligned, page fault) still writes rd
 Exceptions_Zalrsc-00
 
-# c.lw from a misaligned address
+# #82 c.lw from a misaligned address
 Exceptions_Zc-00
 
-# embedded profile: EBREAK ends the simulation instead of trapping
-Sm_inst-00
-
-# The trap goes to a different vector than in Sail (under investigation)
+# #83 embedded profile: EBREAK and illegal instructions end the simulation instead of trapping
 Exceptions_Sm-00
+Sm_inst-00
