@@ -7,7 +7,7 @@ Usage: ci/act4/make-configs.py <riscv-arch-test (ACT4) checkout>
 Each sail.json starts from an upstream QEMU configuration and replaces what describes the hart;
 the embedded profile also replaces the memory map. Run it again after moving to a newer ACT4
 commit, and commit the result. The other files of each configuration (test_config.yaml, link.ld,
-rvmodel_macros.h, sim-args.sh, xfail.txt) are written by hand.
+rvmodel_macros.h, sim-args, xfail.txt) are written by hand.
 """
 import json
 import re

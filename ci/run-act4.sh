@@ -18,6 +18,18 @@
 # failure and on a listed test that now passes.
 set -uo pipefail
 
+# Internal: run one test (called through xargs) and print "<exit code> <test>"
+if [ "${1:-}" = --run-one ]; then
+    sim=$2 max_ns=$3 args=$4 elf=$5 log=${5%.elf}.log
+    read -ra sim_args <<< "$args"
+    timeout 300 "$sim" "${sim_args[@]}" -c -M "$max_ns" -f "$elf" > "$log" 2>&1
+    rc=$?
+    # A pass needs the test's own verdict too (exit 4 otherwise)
+    if [ $rc = 0 ] && ! grep -q 'RVCP-SUMMARY: TEST PASSED' "$log"; then rc=4; fi
+    echo "$rc $(basename "$elf" .elf)"
+    exit 0
+fi
+
 SIM=$(realpath "$1")
 ACT4=$(realpath "$2")
 CONFIG=$3
@@ -28,8 +40,7 @@ JOBS=${JOBS:-$(nproc)}
 MAX_NS=${MAX_NS:-2000000000}
 
 [ -f "$CFG_DIR/test_config.yaml" ] || { echo "no configuration $CFG_DIR" >&2; exit 2; }
-# shellcheck source=/dev/null
-. "$CFG_DIR/sim-args.sh"   # sets SIM_ARGS: the simulator options of this configuration
+SIM_ARGS=$(cat "$CFG_DIR/sim-args")   # the simulator options of this configuration
 
 echo "Building the tests for $CONFIG"
 if ! COLUMNS=200 make -C "$ACT4" -j"$JOBS" CONFIG_FILES="$CFG_DIR/test_config.yaml" WORKDIR="$WORK" \
@@ -43,19 +54,7 @@ ELFS=$WORK/$CONFIG/elfs
 mapfile -t elfs < <(find "$ELFS" -name '*.elf' | sort)
 [ ${#elfs[@]} -gt 0 ] || { echo "no tests built in $ELFS" >&2; exit 2; }
 
-run_one() {
-    local elf=$1 log=${1%.elf}.log rc
-    timeout 300 "$SIM" "${SIM_ARGS[@]}" -c -M "$MAX_NS" -f "$elf" > "$log" 2>&1
-    rc=$?
-    # A pass needs the test's own verdict too (exit 4 otherwise)
-    if [ $rc = 0 ] && ! grep -q 'RVCP-SUMMARY: TEST PASSED' "$log"; then rc=4; fi
-    echo "$rc $(basename "$elf" .elf)"
-}
-export -f run_one
-export SIM MAX_NS
-export SIM_ARGS_STR="${SIM_ARGS[*]}"
-results=$(printf '%s\n' "${elfs[@]}" | xargs -P "$JOBS" -I{} bash -c \
-    'SIM_ARGS=($SIM_ARGS_STR); run_one "$1"' _ {} | sort -k2)
+results=$(printf '%s\n' "${elfs[@]}" | xargs -P "$JOBS" -n 1 "$(realpath "$0")" --run-one "$SIM" "$MAX_NS" "$SIM_ARGS" | sort -k2)
 
 xfails=$(grep -v '^\s*#' "$CFG_DIR/xfail.txt" 2>/dev/null | awk 'NF {print $1}')
 is_xfail() { grep -qx "$1" <<< "$xfails"; }
