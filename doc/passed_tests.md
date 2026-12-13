@@ -19,7 +19,7 @@ The test suites are pinned in the workflow file:
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi` + local tests) | 84 | 5 | 114 | 3 |
 | riscv-arch-test (`I M C Zifencei privilege`) | 88 | 2 | 114 | 2 |
-| ACT4 (nightly; no interrupt tests, see below) | 135 | 12 | 170 | 12 |
+| ACT4 (nightly; no interrupt tests, see below) | 138 | 9 | 173 | 9 |
 
 Example programs: 6 of 6 (`trace`, `trace2`, `trace3`, `malloc_test`, `dhrystone`, `freertos`). FreeRTOS runs at
 about 7 million instructions per second.
@@ -30,7 +30,7 @@ about 7 million instructions per second.
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi si` + `v` variants of `ui um ua uc` + local tests) | 153 | 4 | 209 | 3 |
 | riscv-arch-test (`I M C Zifencei privilege`) | 88 | 2 | 116 | 0 |
-| ACT4 (nightly) | 238 | 14 | 277 | 14 |
+| ACT4 (nightly) | 243 | 9 | 282 | 9 |
 
 Other tests:
 - loader and device tree: 10 of 10;
