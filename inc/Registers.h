@@ -313,12 +313,27 @@ namespace riscv_tlm {
         /**
          * Increments PC counter to next address
          */
+        /**
+         * @brief Advance the PC past the instruction (4 bytes), unless it trapped: then the PC
+         *        is already the trap vector
+         */
         inline void incPC() {
-            register_PC += 4;
+            if (!trap_taken) {
+                register_PC += 4;
+            }
         }
 
         inline void incPCby2() {
-            register_PC += 2;
+            if (!trap_taken) {
+                register_PC += 2;
+            }
+        }
+
+        /**
+         * @brief Called before each instruction: no trap taken yet
+         */
+        inline void startInstruction() {
+            trap_taken = false;
         }
 
         /**
@@ -578,6 +593,7 @@ namespace riscv_tlm {
          */
         void enterTrap(T cause_code, bool interrupt, T tval) {
             constexpr T interrupt_bit = static_cast<T>(1) << (sizeof(T) * 8 - 1);
+            trap_taken = true;
             T mstatus = CSR[CSR_MSTATUS];
             T deleg = interrupt ? CSR[CSR_MIDELEG] : CSR[CSR_MEDELEG];
             bool to_s = hasSupervisor() && mode != PrivilegeMode::Machine && ((deleg >> cause_code) & 1);
@@ -811,6 +827,11 @@ namespace riscv_tlm {
          * Program counter (32 bits width)
          */
         T register_PC;
+
+        /**
+         * The current instruction trapped (enterTrap): the PC must not advance past it
+         */
+        bool trap_taken = false;
 
         /**
          * CSR registers (4096 maximum)

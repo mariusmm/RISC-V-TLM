@@ -93,6 +93,7 @@ namespace riscv_tlm {
     bool CPURV32::CPU_step() {
 
         bool breakpoint = false;
+        register_bank->startInstruction();
 
         try {
             /* Fetch: translated by the MMU (linux profile). A 32-bit instruction can cross a page */
