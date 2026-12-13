@@ -162,8 +162,8 @@ namespace riscv_tlm {
                     tval = static_cast<T>(mtval_or_inst);
                     break;
                 case Exception_cause::BREAK:
-                    /* embedded profile: EBREAK ends the run; linux: an ordinary breakpoint trap */
-                    if (!regs->hasSupervisor()) {
+                    /* embedded profile without a trap handler: EBREAK ends the run */
+                    if (regs->stopsOnTrap()) {
                         sc_core::sc_stop();
                     }
                     break;
@@ -181,11 +181,11 @@ namespace riscv_tlm {
          * @brief Unknown instruction
          * @return true if the PC must still be advanced
          *
-         * embedded profile: stops the simulation (as before); linux profile: illegal-instruction
-         * exception, as an operating system expects.
+         * Illegal-instruction exception; in the embedded profile without a trap handler
+         * (mtvec = 0) it stops the simulation instead.
          */
         bool NOP() {
-            if (regs->hasSupervisor()) {
+            if (!regs->stopsOnTrap()) {
                 RaiseException(Exception_cause::ILLEGAL_INSTRUCTION, m_instr.to_uint());
                 return false;
             }

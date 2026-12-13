@@ -1,4 +1,2 @@
 # riscv-arch-test known to fail on RV64. One test per line; text after the name is a comment.
 # Remove a line in the same change that makes the test pass.
-rv64i_m/C/cebreak-01                 EBREAK stops the simulation instead of only trapping
-rv64i_m/privilege/ebreak             EBREAK stops the simulation instead of only trapping

@@ -157,7 +157,7 @@ namespace riscv_tlm {
                                     register_bank->incPC();
                                 }
                             } else {
-                                if (!register_bank->hasSupervisor()) {
+                                if (register_bank->stopsOnTrap()) {
                                     std::cout << "Extension not implemented yet" << std::endl;
                                     inst.dump();
                                 }
