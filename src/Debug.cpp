@@ -66,7 +66,7 @@ namespace riscv_tlm {
         /* A register value as GDB expects it: target byte order (little endian) */
         template<typename T>
         std::string reg_to_hex(T value) {
-            unsigned char bytes[sizeof(T)];
+            unsigned char bytes[sizeof(T)] = {};
             for (std::size_t i = 0; i < sizeof(T); i++) {
                 bytes[i] = static_cast<unsigned char>(value >> (8 * i));
             }

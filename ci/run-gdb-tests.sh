@@ -25,7 +25,8 @@ wait_for() {
     done
 }
 
-# Expected lines in the GDB output (extended regular expressions)
+# Expected lines in the GDB output (extended regular expressions: the $ are literal)
+# shellcheck disable=SC2016
 EXPECTED=(
     'Breakpoint 1, add \(a=0, b=0\)'
     '^#1 .* in main \(\)'
