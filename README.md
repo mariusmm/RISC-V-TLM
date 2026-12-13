@@ -4,10 +4,15 @@
 
 
 This is another RISC-V ISA simulator, this is coded in SystemC + TLM-2.
-It supports RV32IMAC and RV64IMAC Instruction set (with Zicsr and Zifencei), in two profiles:
+It supports RV32IMAC and RV64IMAC Instruction set (with Zicsr, Zifencei and Zicntr), in two profiles:
 * `embedded` (default): M-mode only, for bare-metal programs and RTOSes such as FreeRTOS;
 * `linux`: M/S/U modes, Sv32/Sv39 virtual memory, CLINT, PLIC and an NS16550A UART. OpenSBI and Linux boot on it, up to
   a Buildroot (busybox) login prompt. See [Linux](#linux).
+
+Every pull request runs the RISC-V architectural certification tests (ACT4), checked against the Sail reference model,
+for both profiles, RV32 and RV64. All pass except two per configuration, which are explained in
+[doc/SPEC_COMPLIANCE.md](doc/SPEC_COMPLIANCE.md). See [doc/passed_tests.md](doc/passed_tests.md) for the results of
+every suite.
 
 [![CI](https://github.com/mariusmm/RISC-V-TLM/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mariusmm/RISC-V-TLM/actions/workflows/ci.yml)
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/0f7ccc8435f14ce2b241b3bfead772a2)](https://www.codacy.com/gh/mariusmm/RISC-V-TLM/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=mariusmm/RISC-V-TLM&amp;utm_campaign=Badge_Grade)
@@ -54,9 +59,11 @@ Brief description of the modules:
 * CPU: Top entity that includes all other modules (CPURV32 and CPURV64). It fetches, executes, takes interrupts and,
   after a `WFI`, waits for the next interrupt.
 * Memory: Main memory, highly based on the TLM-2 example. It loads ELF, Intel HEX and raw binary files.
-* Registers: Implements the register file, PC register & CSR registers, the privilege mode, traps and interrupts
+* Registers: Implements the register file, PC register & CSR registers (including the `mcycle`/`minstret` counters),
+  the privilege mode, traps and interrupts
 * Instruction: Decodes instruction type and keeps instruction field
-* BASE_ISA: Executes Base ISA, Zifencei (FENCE.I) and Zicsr. Misaligned load/store raise traps (LOAD_ADDR_MISALIGN / STORE_AMO_ADDR_MISALIGN) per RISC-V option.
+* BASE_ISA: Executes Base ISA, Zifencei (FENCE.I) and Zicsr. Misaligned loads and stores, compressed ones included,
+  raise address-misaligned exceptions, which the specification allows.
   * C_extension: Decodes & Executes Compressed instructions (C extension)
   * M_extension: Decodes & Executes Multiplication and Division instructions (M extension)
   * A_extension: Decodes & Executes Atomic instructions (A extension)
@@ -75,10 +82,13 @@ Helper classes:
 * Performance: Performance indicators stores here (singleton class)
 * Logging uses [spdlog](https://github.com/gabime/spdlog).
 
-Current performance is about 21.000.000 instructions / sec running FreeRTOS or Dhrystone, and about 16.000.000
-instructions / sec booting Linux (OpenSBI and Linux reach `/init` in under 2 s), on an AMD Ryzen 5 7530U.
-The CPU runs ahead of the SystemC kernel by up to one quantum (temporal decoupling, see `-Q`); with `-Q 0` it
-synchronises after every instruction, at about 7.500.000 instructions / sec. Older figures: about 3.000.000 instructions / sec on an Intel Core
+Current performance on an AMD Ryzen 5 7530U:
+* about 39.000.000 instructions / sec running FreeRTOS, and 37.000.000 running Dhrystone;
+* about 26.000.000 instructions / sec booting Linux: OpenSBI and Linux reach `/init` and power off in about 1.3 s.
+
+The CPU runs ahead of the SystemC kernel by up to one quantum (temporal decoupling, see `-Q`). With `-Q 0` it
+synchronises after every instruction, at about 9.000.000 instructions / sec. The nightly CI measures these figures
+(`ci/run-perf.py`, which also runs locally). Older figures: about 3.000.000 instructions / sec on an Intel Core
 i5-5200<span>@</span>2.2Ghz and about 4.500.000 instructions / sec on an Intel Core i7-8550U<span>@</span>1.8Ghz.
 
 The Trace peripheral creates an xterm window where it prints out all received data (or prints to the console when
@@ -96,7 +106,7 @@ The main memory depends on the profile (`-P`); `-m` and `-b` change its size and
 | ---- | :----: | ---- |
 | 0x00000000 | Memory | Main memory, `embedded` profile (16 MiB by default) |
 | 0x00100000 | Test | `linux` profile only: power off (0x5555), failure (0x3333 + code << 16) and reboot (0x7777) end the simulation |
-| 0x02000000 | CLINT | `linux` profile only: msip (+0x0), mtimecmp (+0x4000), mtime (+0xBFF8); 10 MHz |
+| 0x02000000 | CLINT | `linux` profile only: msip (+0x0), mtimecmp (+0x4000), mtime (+0xBFF8, writable); 10 MHz |
 | 0x0C000000 | PLIC | `linux` profile only: 31 sources, context 0 = M-mode (MEIP), context 1 = S-mode (SEIP); UART on source 10 |
 | 0x10000000 | UART | `linux` profile only: NS16550A, 8-bit registers; console on stdin/stdout |
 | 0x40000000 | Trace | Output data to xterm |
@@ -128,14 +138,18 @@ Done:
 - [x] Two profiles: `embedded` (M-mode only) and `linux`
 - [x] 64-bit architecture (RV64I)
 - [x] Debug capabilities (GDB server)
+- [x] Counters: `mcycle` (one cycle per instruction) and `minstret` (retired instructions), both writable; `time`
 - [x] Continuous integration on every pull request: riscv-tests, ACT4 architectural tests, example programs, sanitizers, Linux boot
+- [x] RISC-V architectural certification tests (ACT4) against the Sail reference model, in CI
+  ([#75](https://github.com/mariusmm/RISC-V-TLM/issues/75))
+- [x] Nightly CI: performance (with a warning on a drop) and static analysis
+  ([#48](https://github.com/mariusmm/RISC-V-TLM/issues/48))
 - [x] SystemC 3 (3.0.3)
 
 To do:
 - [ ] F and D extensions (single and double precision floating point): needed for standard `rv64gc` Linux user space
   ([#45](https://github.com/mariusmm/RISC-V-TLM/issues/45))
 - [ ] Linux on RV32 (the model supports Sv32; no RV32 kernel and user space in the scripts yet)
-- [x] CI: nightly jobs and more riscv-tests ([#48](https://github.com/mariusmm/RISC-V-TLM/issues/48))
 - [ ] PMP checks (the registers exist; the checks are not modelled)
 - [ ] Misaligned loads and stores in hardware or emulated (today they trap, which the specification allows)
 - [ ] Trigger module (`tselect`, `tdata1`–`3`) for hardware breakpoints
@@ -245,6 +259,8 @@ make
 
 -P profile: the simulated platform.
 * `embedded` (default): M-mode only. The model for bare-metal programs and RTOSes such as FreeRTOS; `mstatus.MPP` always reads M and `misa` has no S or U.
+  A program that has not installed a trap handler (`mtvec` = 0) stops at an `EBREAK` or an unknown instruction; once
+  `mtvec` is set, these trap as usual.
 * `linux`: M, S and U privilege modes, Sv32/Sv39 virtual memory, CLINT, PLIC, UART and the test device, RAM at 0x80000000. OpenSBI and Linux boot on it (see [Linux](#linux)).
 
 -T dump the signature region (signature-based test suites) at the end of the simulation
@@ -326,7 +342,7 @@ An older image is available at https://hub.docker.com/r/mariusmm/riscv-tlm.
 Performance is not affected by running the simulator inside the container
 
 ## Test
-See [Test page](Test) for more information.
+See [doc/passed_tests.md](doc/passed_tests.md) for the current results and how to run every suite.
 
 ### Continuous integration
 Every pull request runs `.github/workflows/ci.yml`:
@@ -349,7 +365,7 @@ Every night, `.github/workflows/nightly.yml` also runs the checks that are too s
 | Performance | Dhrystone and FreeRTOS speed, host instructions per simulated instruction (valgrind, the same on any host) and the Linux boot time, compared with the previous night: a warning when one is more than 10 % worse (`ci/run-perf.py`, which also runs locally) |
 | Static analysis | cppcheck and clang-tidy (checks in `.clang-tidy`) findings, in the job summary |
 
-Tests that fail today are listed in `ci/riscv-tests/xfail-*.txt`, `ci/arch-test/xfail-*.txt` and `ci/act4/*/xfail.txt`, and known sanitizer findings in
+Tests that fail today are listed in `ci/riscv-tests/xfail-*.txt` and `ci/act4/*/xfail.txt`, and known sanitizer findings in
 `ci/ubsan.supp` and `ci/lsan.supp`. A job fails on a new failure, and also when a listed test passes: remove it from the list in
 the same pull request.
 
@@ -360,31 +376,26 @@ RISCV_PREFIX=riscv64-unknown-elf- ci/run-riscv-tests.sh build/RISCV_TLM riscv-te
 ```
 The pinned commits of riscv-tests and ACT4, and the Sail release, are in the workflow file.
 
-In the asm directory there are some basic assembly examples.
-
-I "compile" one file with the follwing command:
+In the `tests/asm` directory there are some basic assembly examples. To build and run one:
 ```sh
-cd asm
-riscv32-unknown-elf-as  EternalLoop.asm -o EternalLoop.o
-riscv32-unknown-elf-ld EternalLoop.o -o EternalLoop.elf
-riscv32-unknown-elf-objcopy -O ihex EternalLoop.elf EternalLoop.hex
-cd ..
-./RISCV_SCTLM asm/EternalLoop.hex
+riscv-none-elf-as -march=rv32i tests/asm/EternalLoop.asm -o EternalLoop.o
+riscv-none-elf-ld -m elf32lriscv EternalLoop.o -o EternalLoop.elf
+build/RISCV_TLM -c -f EternalLoop.elf
 ```
-This example needs that you hit Ctr+C to stop execution.
+This example loops forever: press Ctrl+C to stop it.
 
 ### C code
-The C directory contains simple examples in C. Each directory contains
+The `tests/C` directory contains simple examples in C. Each directory contains
 an example, to compile it just:
 ```sh
 make
 ```
-and then execute the .hex file like the example before.
+and then run the generated `.hex` file: `build/RISCV_TLM -c -f <example>.hex`.
 
 ### FreeRTOS
 FreeRTOS can run in this simulator!
 
-In test/FreeRTOS/ directory there is portable files (port.c, portmacro.c portasm.S) and main file (freertos_test.c) ported to this RISC-V model.
+In the `tests/FreeRTOS/` directory there are the port files (port.c, portmacro.h, portasm.S) and main file (freertos_test.c) ported to this RISC-V model.
 
 ### Linux
 With the `linux` profile the simulator boots OpenSBI and Linux (RV64, `rv64imac`, Sv39, no FPU). `ci/linux/build.sh` builds:
@@ -405,7 +416,7 @@ The same as a command line:
 build/RISCV_TLM -P linux -R 64 -s 80000000 -l build/linux/fw_jump.bin@80000000 -l build/linux/Image@80200000 \
     -A "console=ttyS0 earlycon=sbi tlm.shell"
 ```
-The boot to `/init` takes about 6 seconds. When Linux powers off (through SBI and the `syscon-poweroff` test device at
+The boot to `/init` takes about a second. When Linux powers off (through SBI and the `syscon-poweroff` test device at
 0x100000), the simulator ends with exit code 0.
 
 `WFI` stops fetching until an interrupt is pending and enabled in `mie` (in both profiles). In the `linux` profile the
