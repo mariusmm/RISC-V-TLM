@@ -9,6 +9,8 @@
 
 #include <cstdint>
 
+#include "systemc"
+
 namespace riscv_tlm::platform {
 
     /* linux profile: SiFive-compatible CLINT (msip, mtimecmp, mtime) */
@@ -42,6 +44,14 @@ namespace riscv_tlm::platform {
     /* mtime and the time CSR count at this frequency (device tree timebase-frequency) */
     constexpr std::uint64_t TIMEBASE_HZ = 10000000;
     constexpr std::uint64_t MTIME_PERIOD_NS = 1000000000 / TIMEBASE_HZ;
+
+    /* mtime = simulated time in ticks + this offset (modulo 2^64). A write to the CLINT mtime
+       register sets it; the time CSR reads the same counter. One hart, one CLINT. */
+    inline std::uint64_t mtime_offset = 0;
+
+    inline std::uint64_t mtime() {
+        return sc_core::sc_time_stamp().value() / MTIME_PERIOD_NS + mtime_offset;
+    }
 
     /*
      * Interrupt lines to the CPU (CPU::irq_line_socket): a write whose data is the

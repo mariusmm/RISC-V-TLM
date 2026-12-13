@@ -37,7 +37,7 @@ The `linux` profile generates a device tree that describes this platform. The IS
 | C | Implemented (integer part). The floating-point forms (`C.FLD`, `C.FSD`, ...) are illegal instructions. |
 | Zicsr | Implemented. `CSRRS`/`CSRRC` with `rs1 = x0` (or a zero immediate) do not write the CSR. On `mip`/`sip`, the set and clear forms modify only the software-writable bits. |
 | Zifencei | Implemented (`FENCE.I` is a no-op: there is no instruction cache). |
-| Zicntr | `cycle`, `time`, `instret` (and the `h` halves on RV32). |
+| Zicntr | `cycle`, `time`, `instret` (and the `h` halves on RV32). `mcycle` counts one cycle per instruction and `minstret` the instructions that retire; both are writable. `time` is nanoseconds (embedded) or the CLINT `mtime` (linux), which is writable. |
 | F, D, Q, V, B, K, ... | Not implemented. The source files for F exist (`F_extension`) but are not used. |
 
 ---
@@ -104,7 +104,6 @@ and CI fails if one of them starts to pass without being removed from the list.
 | --- | --- | --- |
 | Misaligned loads and stores raise address-misaligned exceptions. The specification allows this, but the tests expect hardware support or emulation. | both | `rv*ui-p-ma_data`, `rv*ui-v-ma_data` |
 | No trigger module (`tselect`, `tdata1`–`3`) | both | `rv*mi-p-breakpoint` |
-| On RV32, a write to `minstret`/`minstreth` and their overflow are not modelled as the test expects | both | `rv32mi-p-instret_overflow` |
 | `EBREAK` and `C.EBREAK` stop the simulation instead of only trapping (bare-metal convention) | `embedded` | `rv*mi-p-sbreak`, arch-test `ebreak`, `cebreak-01` |
 | An illegal shift amount stops the simulation | `embedded`, RV32 | `rv32mi-p-shamt` |
 | `EBREAK` on RV32 does not match the arch-test reference signature | `linux`, RV32 | arch-test `ebreak`, `cebreak-01` |

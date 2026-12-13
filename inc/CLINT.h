@@ -23,7 +23,7 @@ namespace riscv_tlm::peripherals {
      *
      * mtime counts at platform::TIMEBASE_HZ from the simulated time, like the time CSR.
      * MTIP is a level: high while mtime >= mtimecmp. MSIP follows msip bit 0.
-     * 32- and 64-bit accesses; mtime is read-only in this model.
+     * 32- and 64-bit accesses. A write to mtime sets the counter (platform::mtime_offset).
      */
     class CLINT : sc_core::sc_module {
     public:
