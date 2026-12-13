@@ -8,6 +8,8 @@
 #   WORK_DIR  build/output directory (default build/act4)
 #   JOBS      parallel jobs (default: the number of CPUs)
 #   MAX_NS    simulated-time limit per test in ns (default 2000000000)
+#   STEP      build: only generate the ELFs; run: only run the ELFs already in WORK_DIR (the
+#             ACT4 checkout, Sail and the framework are then not needed); default: both
 #
 # Needs on PATH: riscv-none-elf-gcc, sail_riscv_sim (the release ACT4 pins) and make; and either
 # uv, or an activated venv with the framework installed:
@@ -30,29 +32,37 @@ if [ "${1:-}" = --run-one ]; then
     exit 0
 fi
 
-SIM=$(realpath "$1")
-ACT4=$(realpath "$2")
+SIM=$(realpath -m "$1")
+ACT4=$(realpath -m "$2")
 CONFIG=$3
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CFG_DIR=$ROOT/ci/act4/$CONFIG
 WORK=$(realpath -m "${WORK_DIR:-$ROOT/build/act4}")
 JOBS=${JOBS:-$(nproc)}
 MAX_NS=${MAX_NS:-2000000000}
+STEP=${STEP:-all}
 
 [ -f "$CFG_DIR/test_config.yaml" ] || { echo "no configuration $CFG_DIR" >&2; exit 2; }
 SIM_ARGS=$(cat "$CFG_DIR/sim-args")   # the simulator options of this configuration
 
-echo "Building the tests for $CONFIG"
-if ! COLUMNS=200 make -C "$ACT4" -j"$JOBS" CONFIG_FILES="$CFG_DIR/test_config.yaml" WORKDIR="$WORK" \
-        > "$WORK-$CONFIG-build.log" 2>&1; then
-    grep -v '[│╭╰]' "$WORK-$CONFIG-build.log" | grep -v '^\s*$' | tail -40
-    echo "the test build failed (log: $WORK-$CONFIG-build.log)" >&2
-    exit 2
+if [ "$STEP" != run ]; then
+    echo "Building the tests for $CONFIG"
+    mkdir -p "$(dirname "$WORK")"
+    if ! COLUMNS=200 make -C "$ACT4" -j"$JOBS" CONFIG_FILES="$CFG_DIR/test_config.yaml" WORKDIR="$WORK" \
+            > "$WORK-$CONFIG-build.log" 2>&1; then
+        grep -v '[│╭╰]' "$WORK-$CONFIG-build.log" | grep -v '^\s*$' | tail -40
+        echo "the test build failed (log: $WORK-$CONFIG-build.log)" >&2
+        exit 2
+    fi
 fi
 
 ELFS=$WORK/$CONFIG/elfs
 mapfile -t elfs < <(find "$ELFS" -name '*.elf' | sort)
 [ ${#elfs[@]} -gt 0 ] || { echo "no tests built in $ELFS" >&2; exit 2; }
+if [ "$STEP" = build ]; then
+    echo "$CONFIG: ${#elfs[@]} tests built in $ELFS"
+    exit 0
+fi
 
 results=$(printf '%s\n' "${elfs[@]}" | xargs -P "$JOBS" -n 1 "$(realpath "$0")" --run-one "$SIM" "$MAX_NS" "$SIM_ARGS" | sort -k2)
 
