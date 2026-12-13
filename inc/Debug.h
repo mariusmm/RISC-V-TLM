@@ -11,47 +11,63 @@
 
 #define SC_INCLUDE_DYNAMIC_PROCESSES
 
+#include <cstdint>
+#include <string>
 #include <unordered_set>
 #include "systemc"
 
 #include "tlm.h"
-#include "tlm_utils/simple_initiator_socket.h"
-
 
 #include "CPU.h"
 #include "Memory.h"
 
 namespace riscv_tlm {
 
+    /**
+     * @brief GDB remote serial protocol server
+     *
+     * Waits for GDB on a TCP port and serves it until GDB detaches, kills the program or closes
+     * the connection; then the simulation ends (the CPU only runs under GDB control).
+     * Registers follow the GDB RISC-V numbering: x0-x31 (0-31), pc (32), f0-f31 (33-64,
+     * unavailable) and CSRs (65 + CSR number). Memory accesses go to the main memory.
+     */
     class Debug : sc_core::sc_module {
     public:
+        static constexpr unsigned DEFAULT_PORT = 1234;
 
-        Debug(riscv_tlm::CPURV32 *cpu, Memory *mem);
-        Debug(riscv_tlm::CPURV64 *cpu, Memory *mem);
+        Debug(riscv_tlm::CPURV32 *cpu, Memory *mem, unsigned port = DEFAULT_PORT);
+        Debug(riscv_tlm::CPURV64 *cpu, Memory *mem, unsigned port = DEFAULT_PORT);
 
         ~Debug() override;
 
+        Debug(const Debug &) = delete;
+        Debug &operator=(const Debug &) = delete;
+
     private:
-        static std::string compute_checksum_string(const std::string &msg);
+        /* Connection */
+        void wait_for_gdb(unsigned port);
+        bool read_more();
+        bool get_packet(std::string &packet);
+        bool interrupt_requested();
+        void put_packet(const std::string &payload);
 
-        void send_packet(int m_conn, const std::string &msg);
+        /* Protocol */
+        template<typename T>
+        void serve(CPU *cpu, Registers<T> *regs);
 
-        std::string receive_packet();
+        template<typename T>
+        std::string resume(CPU *cpu, Registers<T> *regs, bool step);
 
-        void handle_gdb_loop();
+        std::string read_memory(const std::string &args);
+        std::string write_memory(const std::string &args);
+        std::string breakpoint(const std::string &packet);
 
-        static constexpr size_t bufsize = 1024 * 8;
-        char iobuf[bufsize]{};
-        int conn;
-        riscv_tlm::CPURV32 *dbg_cpu32;
-        riscv_tlm::CPURV64 *dbg_cpu64;
-        Registers<std::uint32_t> *register_bank32;
-        Registers<std::uint64_t> *register_bank64;
+        int listen_sock = -1;
+        int conn = -1;
+        bool connection_closed = false;
+        std::string inbuf;
         Memory *dbg_mem;
-        tlm::tlm_generic_payload dbg_trans;
-        unsigned char pyld_array[128]{};
-        std::unordered_set<uint32_t> breakpoints;
-        riscv_tlm::cpu_types_t cpu_type;
+        std::unordered_set<std::uint64_t> breakpoints;
     };
 }
 
