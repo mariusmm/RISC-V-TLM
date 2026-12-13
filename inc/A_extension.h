@@ -76,6 +76,10 @@ namespace riscv_tlm {
          * @return opcode of instruction
          */
         op_A_Codes decode() const {
+            /* AMO opcode only (the width is checked when the instruction executes) */
+            if (this->m_instr.range(6, 0) != 0b0101111) {
+                return OP_A_ERROR;
+            }
 
             switch (opcode()) {
                 case A_LR:

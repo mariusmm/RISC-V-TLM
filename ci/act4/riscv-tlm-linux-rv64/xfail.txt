@@ -30,14 +30,6 @@ Sv_ExceptionsZalrscSm_sv39_medeleg_Zalrsc_Umode-00
 Sv_ExceptionsZalrsc_sv39_exceptions_Zalrsc_Smode-00
 Sv_ExceptionsZalrsc_sv39_exceptions_Zalrsc_Umode-00
 
-# #81 xtval of an illegal compressed instruction has the upper 16 bits set (0xffff0000)
-Exceptions_Sm-00
-Exceptions_S-00
-Exceptions_Sm_medeleg_m-00
-Exceptions_Sm_medeleg_s-00
-Exceptions_Sm_medeleg_u-00
-Exceptions_U-00
-
 # #82 c.lw from a misaligned address
 Exceptions_Zc-00
 

@@ -147,6 +147,9 @@ namespace riscv_tlm {
 
             switch (cause) {
                 case Exception_cause::ILLEGAL_INSTRUCTION:     /* instruction word */
+                    /* A compressed instruction is 16 bits: the upper half fetched with it is the next one */
+                    tval = static_cast<T>((mtval_or_inst & 0x3) == 0x3 ? mtval_or_inst : mtval_or_inst & 0xFFFF);
+                    break;
                 case Exception_cause::LOAD_ADDR_MISALIGN:      /* faulting address */
                 case Exception_cause::STORE_AMO_ADDR_MISALIGN:
                 case Exception_cause::LOAD_ACCESS_FAULT:
