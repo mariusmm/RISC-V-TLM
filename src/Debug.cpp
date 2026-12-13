@@ -251,8 +251,8 @@ namespace riscv_tlm {
     /* m addr,len */
     std::string Debug::read_memory(const std::string &args) {
         auto comma = args.find(',');
-        std::uint64_t addr;
-        std::uint64_t len;
+        std::uint64_t addr = 0;
+        std::uint64_t len = 0;
         if (comma == std::string::npos || !parse_number(args.substr(0, comma), addr) ||
             !parse_number(args.substr(comma + 1), len)) {
             return "E01";
@@ -276,8 +276,8 @@ namespace riscv_tlm {
     std::string Debug::write_memory(const std::string &args) {
         auto comma = args.find(',');
         auto colon = args.find(':');
-        std::uint64_t addr;
-        std::uint64_t len;
+        std::uint64_t addr = 0;
+        std::uint64_t len = 0;
         std::vector<unsigned char> data;
         if (comma == std::string::npos || colon == std::string::npos || colon < comma ||
             !parse_number(args.substr(0, comma), addr) ||
@@ -307,7 +307,7 @@ namespace riscv_tlm {
             return "";   /* watchpoints are not supported */
         }
         auto comma = packet.find(',', 3);
-        std::uint64_t addr;
+        std::uint64_t addr = 0;
         if (!parse_number(packet.substr(3, comma == std::string::npos ? std::string::npos : comma - 3),
                           addr)) {
             return "E01";
@@ -365,7 +365,7 @@ namespace riscv_tlm {
                 if (packet.size() < 1 + 33 * width) {
                     reply = "E01";
                 } else {
-                    T value;
+                    T value = 0;
                     bool ok = true;
                     for (unsigned i = 0; i < 33 && ok; i++) {
                         ok = reg_from_hex<T>(packet.substr(1 + i * width, width), value);
@@ -380,7 +380,7 @@ namespace riscv_tlm {
                     reply = ok ? "OK" : "E01";
                 }
             } else if (cmd == 'p') {
-                std::uint64_t n;
+                std::uint64_t n = 0;
                 if (!parse_number(packet.substr(1), n)) {
                     reply = "E01";
                 } else if (n < 32) {
@@ -394,8 +394,8 @@ namespace riscv_tlm {
                 }
             } else if (cmd == 'P') {
                 auto eq = packet.find('=');
-                std::uint64_t n;
-                T value;
+                std::uint64_t n = 0;
+                T value = 0;
                 if (eq == std::string::npos || !parse_number(packet.substr(1, eq - 1), n) ||
                     !reg_from_hex<T>(packet.substr(eq + 1), value)) {
                     reply = "E01";
@@ -423,7 +423,7 @@ namespace riscv_tlm {
                 } else if (auto semi = packet.find(';'); semi != std::string::npos) {
                     addr_text = packet.substr(semi + 1);
                 }
-                std::uint64_t addr;
+                std::uint64_t addr = 0;
                 if (!addr_text.empty() && parse_number(addr_text, addr)) {
                     regs->setPC(static_cast<T>(addr));
                 }
