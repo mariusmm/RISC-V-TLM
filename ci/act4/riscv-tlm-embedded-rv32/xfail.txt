@@ -19,9 +19,7 @@ Zicntr-csrrs-00
 # #80 An SC that traps (access fault, misaligned, page fault) still writes rd
 Exceptions_Zalrsc-00
 
-# #82 c.lw from a misaligned address
-Exceptions_Zc-00
-
 # #83 embedded profile: EBREAK and illegal instructions end the simulation instead of trapping
 Exceptions_Sm-00
+Exceptions_Zc-00
 Sm_inst-00

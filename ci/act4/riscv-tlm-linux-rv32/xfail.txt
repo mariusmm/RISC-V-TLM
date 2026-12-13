@@ -30,9 +30,6 @@ Sv_ExceptionsZalrscSm_sv32_medeleg_Zalrsc_Umode-00
 Sv_ExceptionsZalrsc_sv32_exceptions_Zalrsc_Smode-00
 Sv_ExceptionsZalrsc_sv32_exceptions_Zalrsc_Umode-00
 
-# #82 c.lw from a misaligned address
-Exceptions_Zc-00
-
 # #84 Interrupt priority with mideleg: the trap signature differs from Sail (under investigation)
 Interrupts_Sm_priority_mideleg_S-00
 Interrupts_Sm_priority_mideleg_U-00
