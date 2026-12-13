@@ -1635,7 +1635,8 @@ namespace riscv_tlm {
             unsigned_T mstatus = this->regs->getCSR(CSR_MSTATUS);
             auto new_mode = static_cast<PrivilegeMode>((mstatus >> MSTATUS_MPP_SHIFT) & 0x3);
 
-            /* MIE <- MPIE, MPIE <- 1, MPP <- least-privileged mode, MPRV <- 0 if leaving M */
+            /* MIE <- MPIE, MPIE <- 1, MPP <- least-privileged mode. MPRV is unchanged (privileged
+               specification 1.11; version 1.12 clears it when leaving M) */
             if (mstatus & MSTATUS_MPIE) {
                 mstatus |= MSTATUS_MIE;
             } else {
@@ -1644,9 +1645,6 @@ namespace riscv_tlm {
             mstatus |= MSTATUS_MPIE;
             mstatus &= ~static_cast<unsigned_T>(MSTATUS_MPP_MASK);
             mstatus |= static_cast<unsigned_T>(this->regs->lowestMode()) << MSTATUS_MPP_SHIFT;
-            if (new_mode != PrivilegeMode::Machine) {
-                mstatus &= ~static_cast<unsigned_T>(MSTATUS_MPRV);
-            }
             this->regs->setCSR(CSR_MSTATUS, mstatus);
             this->regs->setMode(new_mode);
             this->regs->setPC(new_pc);
@@ -1677,7 +1675,7 @@ namespace riscv_tlm {
             unsigned_T new_pc = this->regs->getCSR(CSR_SEPC);
             PrivilegeMode new_mode = (mstatus & MSTATUS_SPP) ? PrivilegeMode::Supervisor : PrivilegeMode::User;
 
-            /* SIE <- SPIE, SPIE <- 1, SPP <- U, MPRV <- 0 */
+            /* SIE <- SPIE, SPIE <- 1, SPP <- U. MPRV is unchanged (privileged specification 1.11) */
             if (mstatus & MSTATUS_SPIE) {
                 mstatus |= MSTATUS_SIE;
             } else {
@@ -1685,7 +1683,6 @@ namespace riscv_tlm {
             }
             mstatus |= MSTATUS_SPIE;
             mstatus &= ~static_cast<unsigned_T>(MSTATUS_SPP);
-            mstatus &= ~static_cast<unsigned_T>(MSTATUS_MPRV);
             this->regs->setCSR(CSR_MSTATUS, mstatus);
             this->regs->setMode(new_mode);
             this->regs->setPC(new_pc);

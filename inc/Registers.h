@@ -816,13 +816,20 @@ namespace riscv_tlm {
             if (!mpp_ok) {
                 value |= static_cast<T>(MSTATUS_MPP_MASK);
             }
-            if (!hasSupervisor()) {
-                /* No S-mode: SIE, SPIE and SPP are read-only zero */
-                value &= ~static_cast<T>(MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP);
+            /* Only the fields of the implemented modes are writable. Everything else reads zero:
+               the WPRI bits, UIE/UPIE (no N extension), FS/VS/XS and SD (no F, V or other state),
+               and the endianness bits (little-endian only) */
+            T writable = static_cast<T>(MSTATUS_MIE | MSTATUS_MPIE | MSTATUS_MPP_MASK);
+            if (hasUser()) {
+                writable |= static_cast<T>(MSTATUS_MPRV | MSTATUS_TW);
             }
+            if (hasSupervisor()) {
+                writable |= static_cast<T>(MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP | MSTATUS_SUM
+                                           | MSTATUS_MXR | MSTATUS_TVM | MSTATUS_TSR);
+            }
+            value &= writable;
             if constexpr (sizeof(T) == 8) {
                 /* RV64: UXL (33:32) and SXL (35:34) are 2 (64-bit) when the mode exists */
-                value &= ~(static_cast<T>(0xF) << 32);
                 if (hasUser()) {
                     value |= static_cast<T>(2) << 32;
                 }
