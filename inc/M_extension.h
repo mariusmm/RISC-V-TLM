@@ -71,8 +71,11 @@ namespace riscv_tlm {
          * @return opcode of instruction
          */
         [[nodiscard]] op_M_Codes decode() const {
-
-            if (this->m_instr.range(6,0) == 0b110011) {
+            /* OP (and OP-32 on RV64) with funct7 = 0000001; anything else is not an M instruction */
+            if (this->m_instr.range(31, 25) != 0b0000001) {
+                return OP_M_ERROR;
+            }
+            if (this->m_instr.range(6,0) == 0b0110011) {
                 switch (opcode()) {
                     case M_MUL:
                         return OP_M_MUL;
@@ -102,7 +105,7 @@ namespace riscv_tlm {
                         return OP_M_ERROR;
                         break;
                 }
-            } else {
+            } else if (sizeof(T) == 8 && this->m_instr.range(6, 0) == 0b0111011) {
                 switch (opcode()) {
                     case M_MULW:
                         return OP_M_MULW;
