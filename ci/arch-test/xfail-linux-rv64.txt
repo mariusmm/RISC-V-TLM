@@ -1,2 +1,0 @@
-# riscv-arch-test known to fail on RV64 with the linux profile (-P linux). One test per line; text after the name is a comment.
-# Remove a line in the same change that makes the test pass.

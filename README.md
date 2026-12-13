@@ -128,7 +128,7 @@ Done:
 - [x] Two profiles: `embedded` (M-mode only) and `linux`
 - [x] 64-bit architecture (RV64I)
 - [x] Debug capabilities (GDB server)
-- [x] Continuous integration on every pull request: riscv-tests, riscv-arch-test, example programs, sanitizers, Linux boot
+- [x] Continuous integration on every pull request: riscv-tests, ACT4 architectural tests, example programs, sanitizers, Linux boot
 - [x] SystemC 3 (3.0.3)
 
 To do:
@@ -247,7 +247,7 @@ make
 * `embedded` (default): M-mode only. The model for bare-metal programs and RTOSes such as FreeRTOS; `mstatus.MPP` always reads M and `misa` has no S or U.
 * `linux`: M, S and U privilege modes, Sv32/Sv39 virtual memory, CLINT, PLIC, UART and the test device, RAM at 0x80000000. OpenSBI and Linux boot on it (see [Linux](#linux)).
 
--T dump the signature region (riscv-arch-test) at the end of the simulation
+-T dump the signature region (signature-based test suites) at the end of the simulation
 
 -c console mode: the Trace peripheral writes to stdout instead of an xterm, and the simulator does not wait for Enter at the end.
 Without a `DISPLAY` (e.g. in CI) the Trace peripheral always writes to stdout
@@ -335,10 +335,9 @@ Every pull request runs `.github/workflows/ci.yml`:
 | --- | --- |
 | Build | GCC and Clang, warnings are errors |
 | riscv-tests | RV32 and RV64 `ui`, `um`, `ua`, `uc`, `mi`, with both profiles; with the linux profile also `si` and the user tests with virtual memory on (`v` environment) (`ci/run-riscv-tests.sh`) |
-| riscv-arch-test | RV32 and RV64 I, M, C, Zifencei, privilege, with both profiles, compared with the reference signatures (`ci/run-arch-test.sh`) |
 | ACT4 | the architectural certification tests of the current riscv-arch-test framework, with Sail as reference model, for both profiles, RV32 and RV64 (`ci/run-act4.sh`, configurations in `ci/act4`; results in `doc/passed_tests.md`). The generated tests are cached; they are generated again, in a few minutes, only when the ACT4 commit, the Sail release, the toolchain or a configuration changes |
 | Example programs | the programs in `tests/` build, run and print the expected output (`ci/run-smoke-tests.sh`) |
-| Sanitizers | riscv-tests and riscv-arch-test on an ASan + UBSan build |
+| Sanitizers | riscv-tests, the loader and UART tests, and ACT4 (embedded RV32, linux RV64, from the cached tests) on an ASan + UBSan build |
 | Linux boot | OpenSBI and Linux boot to `/init`, which powers off; then commands are typed at its shell (`ci/linux/`) |
 | Linux user space (nightly, separate workflow) | a Buildroot user space boots to `login:`; root logs in, runs commands and powers off (`ci/linux/login-test.sh`) |
 | Docker image | the image builds from the pull request's code |
@@ -359,7 +358,7 @@ The scripts run locally too. They use the `riscv-none-elf-` toolchain by default
 git clone https://github.com/riscv-software-src/riscv-tests.git && git -C riscv-tests submodule update --init env
 RISCV_PREFIX=riscv64-unknown-elf- ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 32
 ```
-The pinned commits of riscv-tests and riscv-arch-test are in the workflow file.
+The pinned commits of riscv-tests and ACT4, and the Sail release, are in the workflow file.
 
 In the asm directory there are some basic assembly examples.
 
