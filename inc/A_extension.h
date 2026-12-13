@@ -184,6 +184,10 @@ namespace riscv_tlm {
 
             if (success) {
                 store(mem_addr, data, size);
+            } else {
+                /* A failed SC still checks the address as a store (page fault, access fault):
+                   a trap leaves rd unchanged, as in the reference model */
+                this->mem_intf->readDataMem(mem_addr, 4, AccessType::Store);
             }
             this->regs->setValue(rd, success ? 0 : 1);  /* 0 on success */
 
