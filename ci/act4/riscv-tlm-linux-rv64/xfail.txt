@@ -1,6 +1,8 @@
 # ACT4 tests that fail today on this configuration (ci/run-act4.sh fails on any other failure,
 # and on a test listed here that passes: then remove it).
 
-# #84 Interrupt priority with mideleg: the trap signature differs from Sail (under investigation)
+# #84 Interrupt priority with mideleg: the order in which the M-level and the delegated interrupt are
+# taken differs from the reference run. The tests depend on interrupt timing: Sail itself fails
+# the final self-checking ELF. Kept as known failures; not investigated further.
 Interrupts_Sm_priority_mideleg_S-00
 Interrupts_Sm_priority_mideleg_U-00

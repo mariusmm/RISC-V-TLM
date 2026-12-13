@@ -13,7 +13,6 @@ concurrency:
 env:
   # Pinned test suites: update these on purpose, together with the known-failure lists in ci/
   RISCV_TESTS_COMMIT: 61d7d4863db26c864aeeb84c8381b614b762085e
-  ARCH_TEST_COMMIT: 6f7f47bdc61c0c51c0cbf75789678a1235eeefc2
   ACT4_COMMIT: a18ce57de7f0f7dc4686c0376ef2b993a9ddc5c8
   SAIL_VERSION: "0.17.1"   # the Sail release ACT4_COMMIT pins (its Dockerfile)
 
@@ -89,46 +88,6 @@ jobs:
         with:
           name: riscv-tests-rv${{ matrix.xlen }}-${{ matrix.profile }}-logs
           path: build/riscv-tests/**/*.log
-
-  arch-test:
-    name: riscv-arch-test (RV${{ matrix.xlen }}${{ matrix.profile == 'linux' && ', linux' || '' }})
-    needs: build
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        xlen: [ 32, 64 ]
-        profile: [ embedded, linux ]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          toolchain: "true"
-      - uses: actions/download-artifact@v4
-        with:
-          name: RISCV_TLM
-          path: build
-      - run: chmod +x build/RISCV_TLM
-      - name: Check out riscv-arch-test
-        uses: actions/checkout@v4
-        with:
-          repository: riscv-non-isa/riscv-arch-test
-          ref: ${{ env.ARCH_TEST_COMMIT }}
-          path: riscv-arch-test
-      - name: Patch riscv-arch-test for recent binutils
-        run: git -C riscv-arch-test apply "$GITHUB_WORKSPACE/ci/arch-test/arch_test_jalr_x0.patch"
-      - name: Run riscv-arch-test
-        env:
-          PROFILE: ${{ matrix.profile }}
-        run: ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test ${{ matrix.xlen }}
-      - name: Upload logs and signature diffs
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: arch-test-rv${{ matrix.xlen }}-${{ matrix.profile }}-logs
-          path: |
-            build/arch-test/**/*.log
-            build/arch-test/**/*.diff
 
   act4:
     # The architectural certification tests of the ACT4 framework (#75), one job per
@@ -299,26 +258,32 @@ jobs:
           ref: ${{ env.RISCV_TESTS_COMMIT }}
           path: riscv-tests
           submodules: true
-      - name: Check out riscv-arch-test
-        uses: actions/checkout@v4
-        with:
-          repository: riscv-non-isa/riscv-arch-test
-          ref: ${{ env.ARCH_TEST_COMMIT }}
-          path: riscv-arch-test
-      - name: Patch riscv-arch-test for recent binutils
-        run: git -C riscv-arch-test apply "$GITHUB_WORKSPACE/ci/arch-test/arch_test_jalr_x0.patch"
       - name: riscv-tests RV32
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 32
       - name: riscv-tests RV64
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64
-      - name: riscv-arch-test RV32
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        run: ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test 32
-      - name: riscv-arch-test RV64
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        run: ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test 64
+      # ACT4 with the ELFs the ACT4 job cached (skipped when that cache does not exist yet)
+      - name: Restore the ACT4 tests (embedded RV32)
+        id: act4_embedded_rv32
+        uses: actions/cache/restore@v4
+        with:
+          path: build/act4/riscv-tlm-embedded-rv32/elfs
+          key: act4-elfs-${{ env.ACT4_COMMIT }}-sail-${{ env.SAIL_VERSION }}-riscv-tlm-embedded-rv32-${{ hashFiles('ci/act4/riscv-tlm-embedded-rv32/*.yaml', 'ci/act4/riscv-tlm-embedded-rv32/sail.json', 'ci/act4/riscv-tlm-embedded-rv32/rvmodel_macros.h', 'ci/act4/riscv-tlm-embedded-rv32/link.ld', '.github/actions/setup/action.yml') }}
+      - name: ACT4 embedded RV32
+        if: (success() || failure()) && steps.build.outcome == 'success' && steps.act4_embedded_rv32.outputs.cache-hit == 'true'
+        run: STEP=run ci/run-act4.sh build/RISCV_TLM act4 riscv-tlm-embedded-rv32
+      # ACT4 with the ELFs the ACT4 job cached (skipped when that cache does not exist yet)
+      - name: Restore the ACT4 tests (linux RV64)
+        id: act4_linux_rv64
+        uses: actions/cache/restore@v4
+        with:
+          path: build/act4/riscv-tlm-linux-rv64/elfs
+          key: act4-elfs-${{ env.ACT4_COMMIT }}-sail-${{ env.SAIL_VERSION }}-riscv-tlm-linux-rv64-${{ hashFiles('ci/act4/riscv-tlm-linux-rv64/*.yaml', 'ci/act4/riscv-tlm-linux-rv64/sail.json', 'ci/act4/riscv-tlm-linux-rv64/rvmodel_macros.h', 'ci/act4/riscv-tlm-linux-rv64/link.ld', '.github/actions/setup/action.yml') }}
+      - name: ACT4 linux RV64
+        if: (success() || failure()) && steps.build.outcome == 'success' && steps.act4_linux_rv64.outputs.cache-hit == 'true'
+        run: STEP=run ci/run-act4.sh build/RISCV_TLM act4 riscv-tlm-linux-rv64
       - name: riscv-tests RV32, linux profile
         if: (success() || failure()) && steps.build.outcome == 'success'
         env:
@@ -344,7 +309,7 @@ jobs:
           name: sanitizer-logs
           path: |
             build/riscv-tests/**/*.log
-            build/arch-test/**/*.log
+            build/act4/*/elfs/**/*.log
             build/loader/*.log
             build/uart/*.log
 

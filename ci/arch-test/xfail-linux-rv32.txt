@@ -1,4 +1,0 @@
-# riscv-arch-test known to fail on RV32 with the linux profile (-P linux). One test per line; text after the name is a comment.
-# Remove a line in the same change that makes the test pass.
-rv32i_m/C/cebreak-01                 reference expects mtval = PC on a breakpoint; the model writes 0 (also allowed)
-rv32i_m/privilege/ebreak             reference expects mtval = PC on a breakpoint; the model writes 0 (also allowed)

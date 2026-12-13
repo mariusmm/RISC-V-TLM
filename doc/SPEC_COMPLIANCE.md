@@ -97,14 +97,15 @@ CPU turns into an access fault.
 
 ## 5. Known deviations
 
-These are the tests that fail today. They are listed in `ci/riscv-tests/xfail-*.txt` and `ci/arch-test/xfail-*.txt`,
+These are the tests that fail today. They are listed in `ci/riscv-tests/xfail-*.txt` and `ci/act4/*/xfail.txt`,
 and CI fails if one of them starts to pass without being removed from the list.
 
 | Deviation | Profiles | Tests |
 | --- | --- | --- |
 | Misaligned loads and stores raise address-misaligned exceptions. The specification allows this, but the tests expect hardware support or emulation. | both | `rv*ui-p-ma_data`, `rv*ui-v-ma_data` |
 | No trigger module (`tselect`, `tdata1`–`3`) | both | `rv*mi-p-breakpoint` |
-| On a breakpoint, `mtval` is 0 (allowed); the RV32 arch-test reference expects the PC | both, RV32 | arch-test `ebreak`, `cebreak-01` |
+| Interrupt priority with `mideleg`: the M-level and the delegated interrupt are taken in a different order than in the reference run. The tests depend on interrupt timing (Sail itself fails the final ELF); not investigated further (#84) | `linux` | ACT4 `Interrupts_Sm_priority_mideleg_S`, `_U` |
+| `mie.MTIE` is writable (the legacy timer interrupt exists), but the ACT4 configuration cannot declare a timer interrupt without a CLINT `mtime` | `embedded` | ACT4 `Sm_mcsr_access`, `Sm_mcsr_walk-01` |
 | PMP checks are not modelled | both | (no failing test) |
 | No F/D: Linux user space must be built for `rv64imac`/`lp64` (soft float) | `linux` | (no failing test) |
 
@@ -123,7 +124,7 @@ current results.
 | --- | --- |
 | riscv-tests (`ci/run-riscv-tests.sh`) | `ui`, `um`, `ua`, `uc`, `mi` on RV32 and RV64, in both profiles. In the `linux` profile also `si` and the virtual-memory (`v`) variants. |
 | Local tests (`ci/riscv-tests/local/`) | privilege modes, delegation, CSR access, MMU, access faults, CLINT (and `WFI`), PLIC, UART, the `mip` read-modify-write |
-| riscv-arch-test (`ci/run-arch-test.sh`) | I, M, C, Zifencei, privilege, compared with the reference signatures |
+| ACT4 (`ci/run-act4.sh`) | the architectural certification tests of riscv-arch-test (`act4` branch) for both profiles, RV32 and RV64, checked against the Sail reference model |
 | Loader and UART tests | ELF and raw loading, boot registers, the generated device tree (checked with `dtc`), UART echo with and without interrupts |
 | Example programs (`ci/run-smoke-tests.sh`) | the programs in `tests/`, including FreeRTOS and Dhrystone |
 | Linux (`ci/linux/`) | OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off. Commands are typed at the `/init` shell, and `sleep 2` takes 2 s of simulated time. |

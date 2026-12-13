@@ -6,19 +6,18 @@ the same results.
 
 The test suites are pinned in the workflow file:
 - riscv-tests: `61d7d4863db26c864aeeb84c8381b614b762085e`;
-- riscv-arch-test: `6f7f47bdc61c0c51c0cbf75789678a1235eeefc2`.
+- ACT4 (riscv-arch-test, branch `act4`): `a18ce57de7f0f7dc4686c0376ef2b993a9ddc5c8`, with Sail 0.17.1.
 
 ## Results
 
 "Pass" counts the tests that pass. "Known failures" are listed, with the reason, in `ci/riscv-tests/xfail-*.txt` and
-`ci/arch-test/xfail-*.txt`; `doc/SPEC_COMPLIANCE.md` (section 5) explains them.
+`ci/act4/*/xfail.txt`; `doc/SPEC_COMPLIANCE.md` (section 5) explains them.
 
 ### `embedded` profile (M-mode only)
 
 | Suite | RV32 pass | RV32 known failures | RV64 pass | RV64 known failures |
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi` + local tests) | 87 | 2 | 115 | 2 |
-| riscv-arch-test (`I M C Zifencei privilege`) | 88 | 2 | 116 | 0 |
 | ACT4 (no interrupt tests, see below) | 145 | 2 | 180 | 2 |
 
 Example programs: 6 of 6 (`trace`, `trace2`, `trace3`, `malloc_test`, `dhrystone`, `freertos`). FreeRTOS runs at
@@ -29,7 +28,6 @@ about 7 million instructions per second.
 | Suite | RV32 pass | RV32 known failures | RV64 pass | RV64 known failures |
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi si` + `v` variants of `ui um ua uc` + local tests) | 154 | 3 | 209 | 3 |
-| riscv-arch-test (`I M C Zifencei privilege`) | 88 | 2 | 116 | 0 |
 | ACT4 | 250 | 2 | 289 | 2 |
 
 Other tests:
@@ -62,10 +60,6 @@ git clone https://github.com/riscv-software-src/riscv-tests.git && git -C riscv-
 ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64
 PROFILE=linux VM_SUITES="ui um ua uc" ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 ui um ua uc mi si
 
-# riscv-arch-test
-git clone https://github.com/riscv-non-isa/riscv-arch-test.git
-ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test 32
-
 # ACT4: needs sail_riscv_sim on PATH and the framework in an activated venv (see ci/run-act4.sh)
 git clone https://github.com/riscv-non-isa/riscv-arch-test.git act4
 python3 -m venv act4-venv && . act4-venv/bin/activate
@@ -89,5 +83,3 @@ ci/linux/login-test.sh build/RISCV_TLM build/linux-buildroot
 Each script prints one line per test, and a summary. It ends with an error on a new failure, and also when a test in a
 known-failure list passes: remove that test from the list in the same change.
 
-`ci/run-arch-test.sh` uses the riscv-arch-test target in `doc/riscv-arch-test/RISCV_TLM` (link script, `model_test.h`
-and the `Makefile.include` of each device).
