@@ -64,6 +64,11 @@ namespace riscv_tlm::peripherals {
                                  sc_core::sc_time &delay);
 
     private:
+        /**
+         * @brief Schedule the timer interrupt for the current mtimecmp (after a write to it)
+         */
+        void scheduleInterrupt();
+
         sc_dt::sc_uint<64> m_mtime; /**< mtime register */
         sc_dt::sc_uint<64> m_mtimecmp; /**< mtimecmp register */
         sc_core::sc_event timer_event; /**< event */

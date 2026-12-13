@@ -44,6 +44,11 @@ namespace riscv_tlm {
 
         data_bus->b_transport(trans, delay);
 
+        /* The access may have scheduled an event (a new mtimecmp): end the local quantum there */
+        if (quantum_keeper != nullptr) {
+            quantum_keeper->reset();
+        }
+
         if (!dmi_valid && trans.is_response_ok() && trans.is_dmi_allowed()) {
             tlm::tlm_generic_payload dmi_request;
             tlm::tlm_dmi dmi_data;
