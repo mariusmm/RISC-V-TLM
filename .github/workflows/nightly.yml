@@ -1,6 +1,7 @@
 name: Nightly
 
-# Checks too slow or too noisy for every pull request (#48). They report; they do not block.
+# Checks too slow or too noisy for every pull request (#48). Performance and static analysis only
+# report; ACT4 fails on a new failure, like the per-PR suites.
 on:
   schedule:
     - cron: "0 3 * * *"
@@ -10,12 +11,71 @@ on:
       - .github/workflows/nightly.yml
       - ci/run-perf.py
       - .clang-tidy
+      - ci/run-act4.sh
+      - ci/act4/**
 
 concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  act4:
+    # The architectural certification tests of the ACT4 framework (#75): generated for each
+    # configuration in ci/act4, with the expected results from the Sail reference model
+    name: ACT4 ${{ matrix.config }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [riscv-tlm-linux-rv64, riscv-tlm-linux-rv32, riscv-tlm-embedded-rv64, riscv-tlm-embedded-rv32]
+    env:
+      ACT4_COMMIT: a18ce57de7f0f7dc4686c0376ef2b993a9ddc5c8
+      SAIL_VERSION: "0.17.1"   # the release that commit pins (its Dockerfile)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          toolchain: "true"
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_DOC=OFF
+          cmake --build build
+      - name: Check out riscv-arch-test (ACT4)
+        uses: actions/checkout@v4
+        with:
+          repository: riscv-non-isa/riscv-arch-test
+          ref: ${{ env.ACT4_COMMIT }}
+          path: act4
+      - name: Restore Sail
+        id: sail-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/sail
+          key: sail-${{ env.SAIL_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Download Sail
+        if: steps.sail-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/sail
+          curl -sSL "https://github.com/riscv/sail-riscv/releases/download/$SAIL_VERSION/sail-riscv-Linux-x86_64.tar.gz" \
+            | tar xz -C ~/sail --strip-components=1
+      - name: Install the ACT4 framework
+        run: |
+          echo "$HOME/sail/bin" >> "$GITHUB_PATH"
+          python3 -m venv ~/act4-venv
+          ~/act4-venv/bin/pip install -q -e act4/framework -e act4/generators/testgen -e act4/generators/coverage
+      - name: Build and run the tests
+        run: |
+          . ~/act4-venv/bin/activate
+          ci/run-act4.sh build/RISCV_TLM act4 ${{ matrix.config }}
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: act4-${{ matrix.config }}
+          path: |
+            build/act4-*-build.log
+            build/act4/${{ matrix.config }}/elfs/**/*.log
+
   performance:
     name: Performance
     runs-on: ubuntu-24.04

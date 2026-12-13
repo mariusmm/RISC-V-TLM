@@ -1,0 +1,8 @@
+# ACT4 framework configuration (see ci/run-act4.sh)
+name: riscv-tlm-linux-rv32
+compiler_exe: riscv-none-elf-gcc
+objdump_exe: riscv-none-elf-objdump
+ref_model_exe: sail_riscv_sim
+udb_config: riscv-tlm-linux-rv32.yaml
+linker_script: link.ld
+dut_include_dir: .

@@ -19,6 +19,7 @@ The test suites are pinned in the workflow file:
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi` + local tests) | 84 | 5 | 114 | 3 |
 | riscv-arch-test (`I M C Zifencei privilege`) | 83 | 7 | 106 | 10 |
+| ACT4 (nightly; no interrupt tests, see below) | 134 | 13 | 169 | 13 |
 
 Example programs: 6 of 6 (`trace`, `trace2`, `trace3`, `malloc_test`, `dhrystone`, `freertos`). FreeRTOS runs at
 about 7 million instructions per second.
@@ -29,12 +30,26 @@ about 7 million instructions per second.
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi si` + `v` variants of `ui um ua uc` + local tests) | 153 | 4 | 209 | 3 |
 | riscv-arch-test (`I M C Zifencei privilege`) | 83 | 7 | 108 | 8 |
+| ACT4 (nightly) | 218 | 34 | 257 | 34 |
 
 Other tests:
 - loader and device tree: 10 of 10;
 - UART: 4 of 4;
 - Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes;
 - Linux user space (RV64, nightly): the Buildroot user space boots to `login:` in about 30 s, and the login test passes.
+
+### ACT4 (architectural certification tests, nightly)
+
+The current riscv-arch-test framework (ACT4, branch `act4`, commit pinned in `.github/workflows/nightly.yml`) generates
+self-checking tests for each configuration in `ci/act4`, with the results expected by the Sail reference model
+(release 0.17.1). A configuration describes the simulator: privileged specification 1.11, RV32/RV64 IMAC, Zicsr,
+Zifencei, Zicntr, Zihpm, and in the `linux` profile S, U and Sv32/Sv39. `ci/act4/make-configs.py` writes the UDB and
+Sail files of the four configurations.
+
+The `embedded` configurations declare no interrupts: the legacy timer (mtime in ns at `0x40004000`) is not a CLINT, so
+Sail cannot model it. The known failures, grouped by cause in `ci/act4/*/xfail.txt`, are simulator bugs found by these
+tests: `mstatus` and `xtvec` keep values they should not, counters, an SC that traps still writes `rd`, `xtval` of
+illegal compressed instructions, and EBREAK in the `embedded` profile.
 
 ## Running the tests
 
@@ -50,6 +65,12 @@ PROFILE=linux VM_SUITES="ui um ua uc" ci/run-riscv-tests.sh build/RISCV_TLM risc
 # riscv-arch-test
 git clone https://github.com/riscv-non-isa/riscv-arch-test.git
 ci/run-arch-test.sh build/RISCV_TLM riscv-arch-test 32
+
+# ACT4: needs sail_riscv_sim on PATH and the framework in an activated venv (see ci/run-act4.sh)
+git clone https://github.com/riscv-non-isa/riscv-arch-test.git act4
+python3 -m venv act4-venv && . act4-venv/bin/activate
+pip install -e act4/framework -e act4/generators/testgen -e act4/generators/coverage
+ci/run-act4.sh build/RISCV_TLM act4 riscv-tlm-linux-rv64
 
 # Loader, UART and example programs
 ci/run-loader-tests.sh build/RISCV_TLM
