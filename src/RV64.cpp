@@ -193,6 +193,7 @@ namespace riscv_tlm {
         while (!register_bank->wakeUpPending()) {
             waitIrqEvent(register_bank->hasSupervisor());
         }
+        perf->addIdleTime(std::chrono::duration<double>(std::chrono::steady_clock::now() - wfi_host_start).count());
         /* The interrupt is taken (if enabled) before the next instruction */
         cpu_process_IRQ();
     }

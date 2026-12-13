@@ -9,6 +9,7 @@
 
 #include "systemc"
 
+#include <algorithm>
 #include <csignal>
 #include <utility>
 #include <vector>
@@ -504,10 +505,22 @@ int sc_main(int argc, char *argv[]) {
 	}
 
 	std::chrono::duration<double> elapsed_seconds = end - start;
-    double instructions = static_cast<double>(perf->getInstructions()) / elapsed_seconds.count();
+	/* The speed counts the time the CPU was running: not the time it waited in WFI, which
+	   with the linux profile follows the host clock (e.g. a shell waiting for input) */
+	double idle_seconds = std::min(perf->getIdleTime(), elapsed_seconds.count());
+	double busy_seconds = elapsed_seconds.count() - idle_seconds;
+	double instructions = busy_seconds > 0.0 ? static_cast<double>(perf->getInstructions()) / busy_seconds : 0.0;
 
-	std::cout << "Total elapsed time: " << elapsed_seconds.count() << "s" << std::endl;
-	std::cout << "Simulated " << int(std::round(instructions)) << " instr/sec" << std::endl;
+	std::cout << "Total elapsed time: " << elapsed_seconds.count() << "s";
+	if (idle_seconds >= 0.01) {
+		std::cout << " (" << idle_seconds << "s waiting for interrupts in WFI)";
+	}
+	std::cout << std::endl;
+	std::cout << "Simulated " << int(std::round(instructions)) << " instr/sec";
+	if (idle_seconds >= 0.01) {
+		std::cout << " (running time only)";
+	}
+	std::cout << std::endl;
 
 	if (!mem_dump && !console_mode && isatty(STDIN_FILENO))
     {

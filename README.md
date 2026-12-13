@@ -403,7 +403,8 @@ The boot to `/init` takes about 6 seconds. When Linux powers off (through SBI an
 
 `WFI` stops fetching until an interrupt is pending and enabled in `mie` (in both profiles). In the `linux` profile the
 idle time then runs at the host's pace, not faster: an idle shell hardly uses the host CPU, and `sleep 1` takes about one
-second. Busy code still runs as fast as the simulator can.
+second. Busy code still runs as fast as the simulator can. At the end, the simulator reports the time spent waiting in WFI, and the
+`instr/sec` figure counts only the time the CPU was running, so it does not drop when the shell is left waiting.
 
 #### Buildroot user space (login prompt)
 With `ROOTFS=buildroot`, `build.sh` also builds a Buildroot 2026.02 user space (busybox, glibc, `rv64imac`/`lp64` soft
