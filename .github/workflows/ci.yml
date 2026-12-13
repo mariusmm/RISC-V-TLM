@@ -14,6 +14,8 @@ env:
   # Pinned test suites: update these on purpose, together with the known-failure lists in ci/
   RISCV_TESTS_COMMIT: 61d7d4863db26c864aeeb84c8381b614b762085e
   ARCH_TEST_COMMIT: 6f7f47bdc61c0c51c0cbf75789678a1235eeefc2
+  ACT4_COMMIT: a18ce57de7f0f7dc4686c0376ef2b993a9ddc5c8
+  SAIL_VERSION: "0.17.1"   # the Sail release ACT4_COMMIT pins (its Dockerfile)
 
 jobs:
   build:
@@ -127,6 +129,80 @@ jobs:
           path: |
             build/arch-test/**/*.log
             build/arch-test/**/*.diff
+
+  act4:
+    # The architectural certification tests of the ACT4 framework (#75), one job per
+    # configuration in ci/act4. Generating the ELFs (with the expected results from the Sail
+    # reference model) takes minutes; running them takes seconds. The ELFs depend only on the
+    # ACT4 commit, the Sail release, the toolchain and the configuration files, so they are
+    # cached: a cache miss (a change to one of those) generates them again.
+    name: ACT4 ${{ matrix.config }}
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [riscv-tlm-linux-rv64, riscv-tlm-linux-rv32, riscv-tlm-embedded-rv64, riscv-tlm-embedded-rv32]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          toolchain: "true"
+      - uses: actions/download-artifact@v4
+        with:
+          name: RISCV_TLM
+          path: build
+      - run: chmod +x build/RISCV_TLM
+      - name: Restore the test ELFs
+        id: elf-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/act4/${{ matrix.config }}/elfs
+          key: act4-elfs-${{ env.ACT4_COMMIT }}-sail-${{ env.SAIL_VERSION }}-${{ matrix.config }}-${{ hashFiles(format('ci/act4/{0}/*.yaml', matrix.config), format('ci/act4/{0}/sail.json', matrix.config), format('ci/act4/{0}/rvmodel_macros.h', matrix.config), format('ci/act4/{0}/link.ld', matrix.config), '.github/actions/setup/action.yml') }}
+      - name: Check out riscv-arch-test (ACT4)
+        if: steps.elf-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: riscv-non-isa/riscv-arch-test
+          ref: ${{ env.ACT4_COMMIT }}
+          path: act4
+      - name: Restore Sail
+        if: steps.elf-cache.outputs.cache-hit != 'true'
+        id: sail-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/sail
+          key: sail-${{ env.SAIL_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Download Sail
+        if: steps.elf-cache.outputs.cache-hit != 'true' && steps.sail-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/sail
+          curl -sSL "https://github.com/riscv/sail-riscv/releases/download/$SAIL_VERSION/sail-riscv-Linux-x86_64.tar.gz" \
+            | tar xz -C ~/sail --strip-components=1
+      - name: Generate the tests
+        if: steps.elf-cache.outputs.cache-hit != 'true'
+        run: |
+          export PATH="$HOME/sail/bin:$PATH"
+          python3 -m venv ~/act4-venv
+          ~/act4-venv/bin/pip install -q -e act4/framework -e act4/generators/testgen -e act4/generators/coverage
+          . ~/act4-venv/bin/activate
+          STEP=build ci/run-act4.sh build/RISCV_TLM act4 ${{ matrix.config }}
+      - name: Save the test ELFs
+        if: steps.elf-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/act4/${{ matrix.config }}/elfs
+          key: ${{ steps.elf-cache.outputs.cache-primary-key }}
+      - name: Run the tests
+        run: STEP=run ci/run-act4.sh build/RISCV_TLM act4 ${{ matrix.config }}
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: act4-${{ matrix.config }}
+          path: |
+            build/act4-*-build.log
+            build/act4/${{ matrix.config }}/elfs/**/*.log
 
   smoke:
     name: Example programs

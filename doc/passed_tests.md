@@ -19,7 +19,7 @@ The test suites are pinned in the workflow file:
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi` + local tests) | 87 | 2 | 115 | 2 |
 | riscv-arch-test (`I M C Zifencei privilege`) | 88 | 2 | 116 | 0 |
-| ACT4 (nightly; no interrupt tests, see below) | 145 | 2 | 180 | 2 |
+| ACT4 (no interrupt tests, see below) | 145 | 2 | 180 | 2 |
 
 Example programs: 6 of 6 (`trace`, `trace2`, `trace3`, `malloc_test`, `dhrystone`, `freertos`). FreeRTOS runs at
 about 7 million instructions per second.
@@ -30,7 +30,7 @@ about 7 million instructions per second.
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi si` + `v` variants of `ui um ua uc` + local tests) | 154 | 3 | 209 | 3 |
 | riscv-arch-test (`I M C Zifencei privilege`) | 88 | 2 | 116 | 0 |
-| ACT4 (nightly) | 250 | 2 | 289 | 2 |
+| ACT4 | 250 | 2 | 289 | 2 |
 
 Other tests:
 - loader and device tree: 10 of 10;
@@ -38,9 +38,9 @@ Other tests:
 - Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes;
 - Linux user space (RV64, nightly): the Buildroot user space boots to `login:` in about 30 s, and the login test passes.
 
-### ACT4 (architectural certification tests, nightly)
+### ACT4 (architectural certification tests)
 
-The current riscv-arch-test framework (ACT4, branch `act4`, commit pinned in `.github/workflows/nightly.yml`) generates
+The current riscv-arch-test framework (ACT4, branch `act4`, commit pinned in `.github/workflows/ci.yml`) generates
 self-checking tests for each configuration in `ci/act4`, with the results expected by the Sail reference model
 (release 0.17.1). A configuration describes the simulator: privileged specification 1.11, RV32/RV64 IMAC, Zicsr,
 Zifencei, Zicntr, Zihpm, and in the `linux` profile S, U and Sv32/Sv39. `ci/act4/make-configs.py` writes the UDB and
@@ -71,6 +71,8 @@ git clone https://github.com/riscv-non-isa/riscv-arch-test.git act4
 python3 -m venv act4-venv && . act4-venv/bin/activate
 pip install -e act4/framework -e act4/generators/testgen -e act4/generators/coverage
 ci/run-act4.sh build/RISCV_TLM act4 riscv-tlm-linux-rv64
+# After a simulator change, run the tests already generated again (about a second)
+STEP=run ci/run-act4.sh build/RISCV_TLM act4 riscv-tlm-linux-rv64
 
 # Loader, UART and example programs
 ci/run-loader-tests.sh build/RISCV_TLM
