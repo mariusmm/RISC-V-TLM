@@ -41,6 +41,20 @@ namespace riscv_tlm::peripherals {
         }
     }
 
+    void Timer::scheduleInterrupt() {
+        /* mtime is the simulated time (ns), mtimecmp an absolute value: the interrupt comes
+           mtimecmp - now from now, at once if mtimecmp is already past. A new mtimecmp replaces
+           the pending one (notify() alone would keep an earlier pending notification) */
+        std::uint64_t now = sc_core::sc_time_stamp().value();
+        std::uint64_t compare = m_mtimecmp.to_uint64();
+        timer_event.cancel();
+        if (compare <= now) {
+            timer_event.notify(sc_core::SC_ZERO_TIME);
+        } else {
+            timer_event.notify(sc_core::sc_time::from_value(compare - now));
+        }
+    }
+
     void Timer::b_transport(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) {
 
@@ -67,13 +81,7 @@ namespace riscv_tlm::peripherals {
                     break;
                 case TIMERCMP_MEMORY_ADDRESS_HI:
                     m_mtimecmp.range(63, 32) = aux_value;
-
-                    std::uint64_t notify_time;
-                    // notify needs relative time, mtimecmp works in absolute time
-                    notify_time = m_mtimecmp - m_mtime;
-
-                    //timer_event.notify(sc_core::sc_time(notify_time, sc_core::SC_NS));
-                    timer_event.notify(sc_core::sc_time::from_value(notify_time));
+                    scheduleInterrupt();
                     break;
                 default:
                     trans.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);

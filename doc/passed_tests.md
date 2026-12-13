@@ -17,7 +17,7 @@ The test suites are pinned in the workflow file:
 
 | Suite | RV32 pass | RV32 known failures | RV64 pass | RV64 known failures |
 | --- | --- | --- | --- | --- |
-| riscv-tests (`ui um ua uc mi` + local tests) | 83 | 5 | 113 | 3 |
+| riscv-tests (`ui um ua uc mi` + local tests) | 84 | 5 | 114 | 3 |
 | riscv-arch-test (`I M C Zifencei privilege`) | 83 | 7 | 106 | 10 |
 
 Example programs: 6 of 6 (`trace`, `trace2`, `trace3`, `malloc_test`, `dhrystone`, `freertos`). FreeRTOS runs at
@@ -27,7 +27,7 @@ about 7 million instructions per second.
 
 | Suite | RV32 pass | RV32 known failures | RV64 pass | RV64 known failures |
 | --- | --- | --- | --- | --- |
-| riscv-tests (`ui um ua uc mi si` + `v` variants of `ui um ua uc` + local tests) | 152 | 4 | 208 | 3 |
+| riscv-tests (`ui um ua uc mi si` + `v` variants of `ui um ua uc` + local tests) | 153 | 4 | 209 | 3 |
 | riscv-arch-test (`I M C Zifencei privilege`) | 83 | 7 | 108 | 8 |
 
 Other tests:
