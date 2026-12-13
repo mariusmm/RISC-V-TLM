@@ -1,0 +1,15 @@
+# clang-tidy checks for the advisory static-analysis job of .github/workflows/nightly.yml
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-branch-clone,
+  -bugprone-switch-missing-default-case,
+  clang-analyzer-*,
+  performance-*,
+  -performance-enum-size,
+  -performance-avoid-endl
+# This project's headers only (not SystemC's)
+HeaderFilterRegex: '.*/(inc|src)/.*'

@@ -1,0 +1,117 @@
+name: Nightly
+
+# Checks too slow or too noisy for every pull request (#48). They report; they do not block.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/nightly.yml
+      - ci/run-perf.py
+      - .clang-tidy
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  performance:
+    name: Performance
+    runs-on: ubuntu-24.04
+    env:
+      # The same images as the Linux boot job of ci.yml, from its cache when it has them
+      OPENSBI_VERSION: 1.8.1
+      LINUX_VERSION: 6.12.121
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          toolchain: "true"
+      - name: Install valgrind
+        run: sudo apt-get install -qy --no-install-recommends valgrind
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_DOC=OFF
+          cmake --build build
+      - name: Restore OpenSBI and Linux images
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/linux/fw_jump.bin
+            build/linux/Image
+          key: linux-${{ env.OPENSBI_VERSION }}-${{ env.LINUX_VERSION }}-${{ hashFiles('ci/linux/build.sh', 'ci/linux/kernel.config', 'ci/linux/init.c') }}
+      # The results of the latest earlier run on master (each run there saves its own)
+      - name: Restore the previous results
+        uses: actions/cache/restore@v4
+        with:
+          path: perf-cache
+          key: perf-results-${{ github.run_id }}
+          restore-keys: perf-results-
+      - name: Measure
+        run: |
+          mkdir -p results
+          ci/run-perf.py build/RISCV_TLM --previous perf-cache/perf.json --output results/perf.json --linux-dir build/linux
+          mkdir -p perf-cache
+          cp results/perf.json perf-cache/perf.json
+      - name: Save the results for the next run
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: perf-cache
+          key: perf-results-${{ github.run_id }}
+      - name: Upload the results
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-results
+          path: results/perf.json
+
+  static-analysis:
+    name: Static analysis (advisory)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Install cppcheck and clang-tidy
+        run: sudo apt-get install -qy --no-install-recommends cppcheck clang-tidy
+      - name: Configure (compile_commands.json for clang-tidy)
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_DOC=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: cppcheck
+        run: |
+          cppcheck --quiet --enable=warning,performance,portability --std=c++17 --inline-suppr -I inc \
+            --suppress=missingIncludeSystem --suppress=missingInclude \
+            --template='{file}:{line}: {severity} ({id}): {message}' src inc 2> cppcheck.txt || true
+          sort -u -o cppcheck.txt cppcheck.txt
+      - name: clang-tidy
+        # Checks in .clang-tidy; a header shows up once per file that includes it: keep one copy
+        run: |
+          run-clang-tidy -p build -quiet -j "$(nproc)" "$PWD/src/.*" > clang-tidy-full.txt 2>&1 || true
+          grep -E '^/.*: (warning|error): ' clang-tidy-full.txt | sed -e "s|$PWD/||" -e 's|^\./||' | sort -u > clang-tidy.txt || true
+      - name: Summary
+        run: |
+          {
+            echo "## Static analysis (advisory)"
+            echo
+            echo "| Tool | Findings |"
+            echo "|---|---|"
+            echo "| cppcheck | $(wc -l < cppcheck.txt) |"
+            echo "| clang-tidy | $(wc -l < clang-tidy.txt) |"
+            echo
+            for tool in cppcheck clang-tidy; do
+              echo "<details><summary>$tool</summary>"
+              echo
+              echo '```'
+              head -200 "$tool.txt"
+              echo '```'
+              echo "</details>"
+              echo
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis
+          path: |
+            cppcheck.txt
+            clang-tidy.txt
+            clang-tidy-full.txt
