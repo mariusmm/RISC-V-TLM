@@ -509,8 +509,23 @@ namespace riscv_tlm {
                 case CSR_MIDELEG:
                     CSR[csr] = value & s_int;
                     break;
-                case CSR_MIE:
-                    CSR[csr] = value & (static_cast<T>(MIP_M_BITS) | s_int);
+                case CSR_MIE: {
+                    /* embedded profile: the timer is the only interrupt source (no CLINT or PLIC) */
+                    const T m_int = hasSupervisor() ? static_cast<T>(MIP_M_BITS) : static_cast<T>(MIP_MTIP);
+                    CSR[csr] = value & (m_int | s_int);
+                    break;
+                }
+                case CSR_MCOUNTEREN:
+                case CSR_SCOUNTEREN:
+                    /* 32-bit registers: on RV64 the upper half reads zero */
+                    CSR[csr] = value & static_cast<T>(0xFFFFFFFFULL);
+                    break;
+                case CSR_MTVEC:
+                case CSR_STVEC:
+                    /* MODE is WARL: 0 (direct) or 1 (vectored); a reserved MODE leaves the register unchanged */
+                    if ((value & 0x3) < 2) {
+                        CSR[csr] = value;
+                    }
                     break;
                 case CSR_SIE: {
                     T mask = CSR[CSR_MIDELEG];

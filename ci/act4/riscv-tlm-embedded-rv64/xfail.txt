@@ -7,7 +7,8 @@ Sm_mcsr_walk-00
 Sm_mstatus_sd-00
 Sm_xret-00
 
-# #78 mtvec/stvec keep the reserved MODE values 2 and 3; mie keeps MSIE/MTIE/MEIE where no interrupt is declared (embedded)
+# Configuration limit: mie keeps MTIE (the legacy timer interrupt exists), but the configuration
+# cannot declare a timer interrupt, because Sail and the test macros expect a CLINT mtime
 Sm_mcsr_walk-01
 
 # #79 Counters: mcycle and minstret ignore writes; cycle, instret and time do not count as Sail expects

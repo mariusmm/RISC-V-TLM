@@ -8,11 +8,6 @@ Sm_mstatus_sd-00
 Sm_shadow-00
 Sm_xret-00
 
-# #78 mtvec/stvec keep the reserved MODE values 2 and 3; mie keeps MSIE/MTIE/MEIE where no interrupt is declared (embedded)
-S_scsr-00
-Sm_mcsr_walk-01
-Sm_scsr_from_m-00
-
 # #79 Counters: mcycle and minstret ignore writes; cycle, instret and time do not count as Sail expects
 S_Zicntr-00
 Sm_Zicntr-00
