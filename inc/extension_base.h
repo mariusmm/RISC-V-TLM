@@ -141,7 +141,7 @@ namespace riscv_tlm {
             m_instr = p_instr;
         }
 
-        void RaiseException(Exception_cause cause, std::uint64_t mtval_or_inst = 0) {
+        void RaiseException(Exception_cause cause, std::uint64_t mtval_or_inst = 0) const {
             T current_pc = regs->getPC();
             T tval = 0;
 

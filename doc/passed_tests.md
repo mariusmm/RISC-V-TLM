@@ -30,7 +30,7 @@ about 7 million instructions per second.
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi si` + `v` variants of `ui um ua uc` + local tests) | 153 | 4 | 209 | 3 |
 | riscv-arch-test (`I M C Zifencei privilege`) | 88 | 2 | 116 | 0 |
-| ACT4 (nightly) | 228 | 24 | 267 | 24 |
+| ACT4 (nightly) | 229 | 23 | 268 | 23 |
 
 Other tests:
 - loader and device tree: 10 of 10;
