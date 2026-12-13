@@ -342,14 +342,15 @@ Every pull request runs `.github/workflows/ci.yml`:
 | Linux user space (nightly, separate workflow) | a Buildroot user space boots to `login:`; root logs in, runs commands and powers off (`ci/linux/login-test.sh`) |
 | Docker image | the image builds from the pull request's code |
 
-Every night, `.github/workflows/nightly.yml` also runs checks that report without blocking:
+Every night, `.github/workflows/nightly.yml` also runs the checks that are too slow or too noisy for every pull request:
 
 | Job | What it reports |
 | --- | --- |
 | Performance | Dhrystone and FreeRTOS speed, host instructions per simulated instruction (valgrind, the same on any host) and the Linux boot time, compared with the previous night: a warning when one is more than 10 % worse (`ci/run-perf.py`, which also runs locally) |
 | Static analysis | cppcheck and clang-tidy (checks in `.clang-tidy`) findings, in the job summary |
+| ACT4 | the architectural certification tests of the current riscv-arch-test framework, with Sail as reference model, for both profiles, RV32 and RV64 (`ci/run-act4.sh`, configurations in `ci/act4`; results in `doc/passed_tests.md`). Unlike the other nightly jobs it fails on a new failure |
 
-Tests that fail today are listed in `ci/riscv-tests/xfail-*.txt` and `ci/arch-test/xfail-*.txt`, and known sanitizer findings in
+Tests that fail today are listed in `ci/riscv-tests/xfail-*.txt`, `ci/arch-test/xfail-*.txt` and `ci/act4/*/xfail.txt`, and known sanitizer findings in
 `ci/ubsan.supp` and `ci/lsan.supp`. A job fails on a new failure, and also when a listed test passes: remove it from the list in
 the same pull request.
 

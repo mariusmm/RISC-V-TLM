@@ -1,0 +1,50 @@
+# ACT4 tests that fail today on this configuration (ci/run-act4.sh fails on any other failure,
+# and on a test listed here that passes: then remove it).
+
+# mstatus keeps writes to bits that are read-only zero here (WPRI, FS, XS, VS, SD); mret clears MPRV when MPP != M (privileged 1.12; the configuration is 1.11)
+Sm_mcsr_access-00
+Sm_mcsr_walk-00
+Sm_mstatus_sd-00
+Sm_shadow-00
+Sm_xret-00
+
+# mtvec/stvec keep the reserved MODE values 2 and 3; mie keeps MSIE/MTIE/MEIE where no interrupt is declared (embedded)
+S_scsr-00
+Sm_mcsr_walk-01
+Sm_scsr_from_m-00
+
+# Counters: mcycle and minstret ignore writes; cycle, instret and time do not count as Sail expects
+S_Zicntr-00
+Sm_Zicntr-00
+Sm_Zicntr_mtime-00
+Sm_mcsr_cntr-00
+U_Zicntr-00
+Zicntr-csrrc-00
+Zicntr-csrrs-00
+
+# An SC that traps (access fault, misaligned, page fault) still writes rd
+Exceptions_Zalrsc-00
+Sv_ExceptionsZalrscSm_sv32_exceptions_Zalrsc_mprv_S_Mmode-00
+Sv_ExceptionsZalrscSm_sv32_medeleg_Zalrsc_Smode-00
+Sv_ExceptionsZalrscSm_sv32_medeleg_Zalrsc_Umode-00
+Sv_ExceptionsZalrsc_sv32_exceptions_Zalrsc_Smode-00
+Sv_ExceptionsZalrsc_sv32_exceptions_Zalrsc_Umode-00
+
+# xtval of an illegal compressed instruction has the upper 16 bits set (0xffff0000)
+Exceptions_S-00
+Exceptions_Sm_medeleg_m-00
+Exceptions_Sm_medeleg_s-00
+Exceptions_Sm_medeleg_u-00
+Exceptions_U-00
+
+# c.lw from a misaligned address
+Exceptions_Zc-00
+
+# The trap goes to a different vector than in Sail (under investigation)
+Exceptions_Sm-00
+Interrupts_Sm_priority_mideleg_S-00
+Interrupts_Sm_priority_mideleg_U-00
+Sv_ExceptionsSm_sv32_exceptions_mprv_S_Mmode-00
+Sv_ExceptionsSm_sv32_exceptions_mprv_U_Mmode-00
+Sv_Exceptions_sv32_exceptions_Smode-00
+Sv_Exceptions_sv32_exceptions_Umode-00
