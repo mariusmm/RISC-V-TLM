@@ -185,6 +185,9 @@ jobs:
       - name: Run UART console tests
         if: success() || failure()
         run: ci/run-uart-tests.sh build/RISCV_TLM
+      - name: Run GDB server tests
+        if: success() || failure()
+        run: ci/run-gdb-tests.sh build/RISCV_TLM
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -194,6 +197,7 @@ jobs:
             build/smoke/*.log
             build/loader/*.log
             build/uart/*.log
+            build/gdb/*.log
 
   linux:
     name: Linux boot (RV64)
@@ -302,6 +306,9 @@ jobs:
       - name: UART console tests
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-uart-tests.sh build/RISCV_TLM
+      - name: GDB server tests
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ci/run-gdb-tests.sh build/RISCV_TLM
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -312,6 +319,7 @@ jobs:
             build/act4/*/elfs/**/*.log
             build/loader/*.log
             build/uart/*.log
+            build/gdb/*.log
 
   docker:
     name: Docker image

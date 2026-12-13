@@ -306,20 +306,24 @@ There is a Helper_functions.c file with defiitions of all missing functions need
 The definition of the function **_write()** allows developer to use printf() as usual and the stdout will be redirected to the Trace perihperal.
 
 ## Debug
-It is possible to debug an application running in RISC-V-TLM simulator. 
-It is tested with riscv32-unknown-elf-gdb version 8.3.0.20190516-git and eclipse.
-Configure a "C/C++ Remote Application" debug configuration as the figure
+With `-D` the simulator starts a GDB server on TCP port 1234 and waits for GDB before running
+the first instruction. Connect with any RISC-V GDB, for example the xPack `riscv-none-elf-gdb`:
+
+```
+riscv-none-elf-gdb program.elf
+(gdb) target remote :1234
+```
+
+Supported: breakpoints, continue (Ctrl-C stops it), step, the x0-x31 and pc registers (read and
+write), CSRs by number (`maint packet p<65 + CSR number, in hex>`), main memory (read and write) and
+kill. Watchpoints are not supported. RV32 and RV64 are tested in CI by `ci/run-gdb-tests.sh`.
+
+The simulation ends when GDB detaches, kills the program or disconnects. SystemC time does not
+advance while GDB controls the CPU: timers and interrupts do not work in a debug session.
+
+An Eclipse "C/C++ Remote Application" debug configuration also works (TCP, port 1234):
 
 ![Debug configuration](doc/DebugConfiguration.png)
- 
-gdbinit.txt file must contain: 
-
-```
-set debug remote 1
-set arch riscv:rv32
-```
-
-With this configuration, eclipse debuggins is almost normal (I experienced some problems wiith "step-over" and "step-into" commands)
 
 ## Docker container
 
