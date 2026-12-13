@@ -334,6 +334,22 @@ namespace riscv_tlm {
          */
         inline void startInstruction() {
             trap_taken = false;
+            cycle_written = false;
+            instret_written = false;
+        }
+
+        /**
+         * @brief Called after each instruction: one cycle per instruction, and instret counts
+         *        the instructions that retired (not one that trapped). A counter that the
+         *        instruction itself wrote keeps the written value.
+         */
+        inline void endInstruction() {
+            if (!cycle_written) {
+                cycle_count++;
+            }
+            if (!instret_written && !trap_taken) {
+                instret_count++;
+            }
         }
 
         /**
@@ -348,16 +364,19 @@ namespace riscv_tlm {
                 case CSR_CYCLE:
                 case CSR_MCYCLE:
                     /* RV64 reads all 64 bits; RV32 reads the low half (high half in CYCLEH) */
-                    ret_value = static_cast<T>(static_cast<std::uint64_t>(sc_core::sc_time(
-                            sc_core::sc_time_stamp()
-                            - sc_core::sc_time(sc_core::SC_ZERO_TIME)).to_double()));
+                    ret_value = static_cast<T>(cycle_count);
                     break;
                 case CSR_CYCLEH:
                 case CSR_MCYCLEH:
-                    ret_value = static_cast<std::uint32_t>((std::uint64_t) (sc_core::sc_time(
-                            sc_core::sc_time_stamp()
-                            - sc_core::sc_time(sc_core::SC_ZERO_TIME)).to_double())
-                                                                   >> 32 & 0x00000000FFFFFFFF);
+                    ret_value = static_cast<T>(cycle_count >> 32);
+                    break;
+                case CSR_INSTRET:
+                case CSR_MINSTRET:
+                    ret_value = static_cast<T>(instret_count);
+                    break;
+                case CSR_INSTRETH:
+                case CSR_MINSTRETH:
+                    ret_value = static_cast<T>(instret_count >> 32);
                     break;
                 case CSR_TIME:
                     /* embedded: nanoseconds (as before); linux: the CLINT mtime counter */
@@ -515,6 +534,23 @@ namespace riscv_tlm {
                     CSR[csr] = value & (m_int | s_int);
                     break;
                 }
+                /* Counters: the write sets the value, and the writing instruction does not count */
+                case CSR_MCYCLE:
+                    cycle_count = writeCounter(cycle_count, value, false);
+                    cycle_written = true;
+                    break;
+                case CSR_MCYCLEH:
+                    cycle_count = writeCounter(cycle_count, value, true);
+                    cycle_written = true;
+                    break;
+                case CSR_MINSTRET:
+                    instret_count = writeCounter(instret_count, value, false);
+                    instret_written = true;
+                    break;
+                case CSR_MINSTRETH:
+                    instret_count = writeCounter(instret_count, value, true);
+                    instret_written = true;
+                    break;
                 case CSR_MCOUNTEREN:
                 case CSR_SCOUNTEREN:
                     /* 32-bit registers: on RV64 the upper half reads zero */
@@ -764,7 +800,7 @@ namespace riscv_tlm {
         /* time CSR: nanoseconds (embedded) or mtime at platform::TIMEBASE_HZ (linux) */
         std::uint64_t timeCounter() const {
             std::uint64_t ns = sc_core::sc_time_stamp().value();
-            return profile == Profile::Linux ? ns / platform::MTIME_PERIOD_NS : ns;
+            return profile == Profile::Linux ? platform::mtime() : ns;
         }
         T *csr_mstatus = nullptr;
         T *csr_mie = nullptr;
@@ -854,6 +890,27 @@ namespace riscv_tlm {
          * The current instruction trapped (enterTrap): the PC must not advance past it
          */
         bool trap_taken = false;
+
+        /**
+         * mcycle and minstret, and whether the current instruction wrote them
+         */
+        std::uint64_t cycle_count = 0;
+        std::uint64_t instret_count = 0;
+        bool cycle_written = false;
+        bool instret_written = false;
+
+        /**
+         * @brief New value of a 64-bit counter after a CSR write: the whole counter on RV64,
+         *        the low half (mcycle, minstret) or the high half (the h CSRs) on RV32
+         */
+        std::uint64_t writeCounter(std::uint64_t counter, T value, bool high) const {
+            if constexpr (sizeof(T) == 8) {
+                return value;
+            } else {
+                auto v = static_cast<std::uint64_t>(static_cast<std::uint32_t>(value));
+                return high ? ((counter & 0xFFFFFFFFULL) | (v << 32)) : ((counter & ~0xFFFFFFFFULL) | v);
+            }
+        }
 
         /**
          * CSR registers (4096 maximum)

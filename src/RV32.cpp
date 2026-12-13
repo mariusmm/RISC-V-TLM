@@ -177,6 +177,7 @@ namespace riscv_tlm {
             std::cout << "Breakpoint set to true\n";
         }
 
+        register_bank->endInstruction();
         perf->instructionsInc();
 
         return breakpoint;

@@ -6,13 +6,8 @@
 Sm_mcsr_access-00
 Sm_mcsr_walk-01
 
-# #79 Counters: mcycle and minstret ignore writes; cycle, instret and time do not count as Sail expects
-Sm_Zicntr-00
-Sm_mcsr_cntr-00
-Zicntr-csrrc-00
-Zicntr-csrrs-00
-
 # #83 embedded profile: EBREAK and illegal instructions end the simulation instead of trapping
 Exceptions_Sm-00
 Exceptions_Zc-00
+Sm_Zicntr-00
 Sm_inst-00

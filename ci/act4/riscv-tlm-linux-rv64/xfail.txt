@@ -1,15 +1,6 @@
 # ACT4 tests that fail today on this configuration (ci/run-act4.sh fails on any other failure,
 # and on a test listed here that passes: then remove it).
 
-# #79 Counters: mcycle and minstret ignore writes; cycle, instret and time do not count as Sail expects
-S_Zicntr-00
-Sm_Zicntr-00
-Sm_Zicntr_mtime-00
-Sm_mcsr_cntr-00
-U_Zicntr-00
-Zicntr-csrrc-00
-Zicntr-csrrs-00
-
 # #84 Interrupt priority with mideleg: the trap signature differs from Sail (under investigation)
 Interrupts_Sm_priority_mideleg_S-00
 Interrupts_Sm_priority_mideleg_U-00

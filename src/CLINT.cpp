@@ -19,7 +19,7 @@ namespace riscv_tlm::peripherals {
     }
 
     std::uint64_t CLINT::mtime() {
-        return sc_core::sc_time_stamp().value() / platform::MTIME_PERIOD_NS;
+        return platform::mtime();
     }
 
     [[noreturn]] void CLINT::run() {
@@ -37,11 +37,12 @@ namespace riscv_tlm::peripherals {
             setLine(7, level);
         }
         timer_event.cancel();
-        if (!level && mtimecmp <= ~static_cast<std::uint64_t>(0) / platform::MTIME_PERIOD_NS) {
-            /* Wake up when mtime reaches mtimecmp */
+        std::uint64_t ticks = mtimecmp - now;
+        if (!level && ticks <= ~static_cast<std::uint64_t>(0) / platform::MTIME_PERIOD_NS) {
+            /* Wake up when mtime reaches mtimecmp: at the start of that tick */
             std::uint64_t now_ns = sc_core::sc_time_stamp().value();
-            std::uint64_t deadline_ns = mtimecmp * platform::MTIME_PERIOD_NS;
-            timer_event.notify(sc_core::sc_time(static_cast<double>(deadline_ns - now_ns), sc_core::SC_NS));
+            std::uint64_t delay_ns = ticks * platform::MTIME_PERIOD_NS - now_ns % platform::MTIME_PERIOD_NS;
+            timer_event.notify(sc_core::sc_time(static_cast<double>(delay_ns), sc_core::SC_NS));
         }
     }
 
@@ -127,7 +128,10 @@ namespace riscv_tlm::peripherals {
                 updateTimer();
                 break;
             default:
-                break;   /* mtime: read-only */
+                /* mtime: the counter goes on from the written value */
+                platform::mtime_offset = value - sc_core::sc_time_stamp().value() / platform::MTIME_PERIOD_NS;
+                updateTimer();
+                break;
         }
         trans.set_response_status(tlm::TLM_OK_RESPONSE);
     }
