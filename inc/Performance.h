@@ -87,6 +87,21 @@ public:
 	  return instructions_executed;
 	}
 
+	/**
+	 * @brief Add host time spent waiting in WFI (seconds)
+	 */
+	inline void addIdleTime(double seconds) {
+		idle_seconds += seconds;
+	}
+
+	/**
+	 * @brief Host time spent waiting in WFI (seconds): with the linux profile, an idle system
+	 * follows the host clock, so this is the time the software had nothing to do
+	 */
+	inline double getIdleTime() const {
+		return idle_seconds;
+	}
+
 private:
 	static Performance *instance;
 	Performance();
@@ -98,6 +113,7 @@ private:
 	uint_fast64_t register_read;
 	uint_fast64_t register_write;
 	uint_fast64_t instructions_executed;
+	double idle_seconds = 0.0;
 };
 
 #endif
