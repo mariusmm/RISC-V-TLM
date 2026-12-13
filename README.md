@@ -135,7 +135,7 @@ To do:
 - [ ] F and D extensions (single and double precision floating point): needed for standard `rv64gc` Linux user space
   ([#45](https://github.com/mariusmm/RISC-V-TLM/issues/45))
 - [ ] Linux on RV32 (the model supports Sv32; no RV32 kernel and user space in the scripts yet)
-- [ ] CI: nightly jobs and more riscv-tests ([#48](https://github.com/mariusmm/RISC-V-TLM/issues/48))
+- [x] CI: nightly jobs and more riscv-tests ([#48](https://github.com/mariusmm/RISC-V-TLM/issues/48))
 - [ ] PMP checks (the registers exist; the checks are not modelled)
 - [ ] Misaligned loads and stores in hardware or emulated (today they trap, which the specification allows)
 - [ ] Trigger module (`tselect`, `tdata1`–`3`) for hardware breakpoints
