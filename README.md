@@ -334,13 +334,20 @@ Every pull request runs `.github/workflows/ci.yml`:
 | Job | What it checks |
 | --- | --- |
 | Build | GCC and Clang, warnings are errors |
-| riscv-tests | RV32 and RV64 `ui`, `um`, `ua`, `uc`, `mi` (`ci/run-riscv-tests.sh`) |
-| riscv-arch-test | RV32 and RV64 I, M, C, Zifencei, privilege, compared with the reference signatures (`ci/run-arch-test.sh`) |
+| riscv-tests | RV32 and RV64 `ui`, `um`, `ua`, `uc`, `mi`, with both profiles; with the linux profile also `si` and the user tests with virtual memory on (`v` environment) (`ci/run-riscv-tests.sh`) |
+| riscv-arch-test | RV32 and RV64 I, M, C, Zifencei, privilege, with both profiles, compared with the reference signatures (`ci/run-arch-test.sh`) |
 | Example programs | the programs in `tests/` build, run and print the expected output (`ci/run-smoke-tests.sh`) |
 | Sanitizers | riscv-tests and riscv-arch-test on an ASan + UBSan build |
 | Linux boot | OpenSBI and Linux boot to `/init`, which powers off; then commands are typed at its shell (`ci/linux/`) |
 | Linux user space (nightly, separate workflow) | a Buildroot user space boots to `login:`; root logs in, runs commands and powers off (`ci/linux/login-test.sh`) |
 | Docker image | the image builds from the pull request's code |
+
+Every night, `.github/workflows/nightly.yml` also runs checks that report without blocking:
+
+| Job | What it reports |
+| --- | --- |
+| Performance | Dhrystone and FreeRTOS speed, host instructions per simulated instruction (valgrind, the same on any host) and the Linux boot time, compared with the previous night: a warning when one is more than 10 % worse (`ci/run-perf.py`, which also runs locally) |
+| Static analysis | cppcheck and clang-tidy (checks in `.clang-tidy`) findings, in the job summary |
 
 Tests that fail today are listed in `ci/riscv-tests/xfail-*.txt` and `ci/arch-test/xfail-*.txt`, and known sanitizer findings in
 `ci/ubsan.supp` and `ci/lsan.supp`. A job fails on a new failure, and also when a listed test passes: remove it from the list in
