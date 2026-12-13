@@ -49,3 +49,4 @@ gh-md-toc
 *.log
 .idea/
 .vscode/
+__pycache__/
