@@ -1005,7 +1005,7 @@ namespace riscv_tlm {
             rs2 = get_shamt();
 
             if (rs2 >= 0x20) {
-                if (!this->regs->hasSupervisor()) {
+                if (this->regs->stopsOnTrap()) {
                     std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
                     sc_core::sc_stop();
                 }
@@ -1038,7 +1038,7 @@ namespace riscv_tlm {
             rs2 = get_shamt();
 
             if (rs2 >= 0x20) {
-                if (!this->regs->hasSupervisor()) {
+                if (this->regs->stopsOnTrap()) {
                     std::cout << "ILLEGAL INSTRUCTION, shamt[5] != 0" << "\n";
                     sc_core::sc_stop();
                 }
@@ -1406,8 +1406,8 @@ namespace riscv_tlm {
         bool Exec_EBREAK() {
 
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. EBREAK", sc_core::sc_time_stamp().value(), this->regs->getPC());
-            if (!this->regs->hasSupervisor()) {
-                std::cout << std::endl << "EBRAK  Instruction called, dumping information"
+            if (this->regs->stopsOnTrap()) {
+                std::cout << std::endl << "EBREAK instruction called, dumping information"
                           << std::endl;
                 this->regs->dump();
                 std::cout << "Simulation time " << sc_core::sc_time_stamp() << "\n";
@@ -1947,7 +1947,7 @@ namespace riscv_tlm {
                     Exec_SRAW();
                     break;
                 [[unlikely]] default:
-                    if (!this->regs->hasSupervisor()) {
+                    if (this->regs->stopsOnTrap()) {
                         std::cout << "Wrong instruction" << "\n";
                         inst.dump();
                     }

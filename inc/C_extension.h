@@ -1306,8 +1306,8 @@ namespace riscv_tlm {
         bool Exec_C_EBREAK() {
 
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.EBREAK", sc_core::sc_time_stamp().value(), this->regs->getPC());
-            if (!this->regs->hasSupervisor()) {
-                std::cout << std::endl << "C.EBRAK  Instruction called, dumping information"
+            if (this->regs->stopsOnTrap()) {
+                std::cout << std::endl << "C.EBREAK instruction called, dumping information"
                           << std::endl;
                 this->regs->dump();
                 std::cout << "Simulation time " << sc_core::sc_time_stamp() << "\n";
@@ -1413,7 +1413,7 @@ namespace riscv_tlm {
                     break;
                 case OP_C_EBREAK:
                     Exec_C_EBREAK();
-                    if (!this->regs->hasSupervisor()) {
+                    if (this->regs->stopsOnTrap()) {
                         std::cout << "C_EBREAK" << std::endl;
                     }
                     *breakpoint = true;
@@ -1441,7 +1441,7 @@ namespace riscv_tlm {
                     Exec_C_LDSP();
                     break;
                  [[unlikely]] default:
-                    if (!this->regs->hasSupervisor()) {
+                    if (this->regs->stopsOnTrap()) {
                         std::cout << "C instruction not implemented yet" << "\n";
                         inst.dump();
                     }

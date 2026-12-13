@@ -332,6 +332,16 @@ namespace riscv_tlm {
         /**
          * @brief Called before each instruction: no trap taken yet
          */
+        /**
+         * @brief embedded profile without a trap handler (mtvec = 0): an EBREAK or an unknown
+         *        instruction ends the run, as bare-metal programs expect. With a handler, and in
+         *        the linux profile, they trap.
+         */
+        [[nodiscard]] bool stopsOnTrap() const {
+            auto mtvec = CSR.find(CSR_MTVEC);
+            return !hasSupervisor() && (mtvec == CSR.end() || mtvec->second == 0);
+        }
+
         inline void startInstruction() {
             trap_taken = false;
             cycle_written = false;

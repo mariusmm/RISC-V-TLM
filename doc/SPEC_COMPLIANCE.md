@@ -18,7 +18,7 @@ The simulator has two profiles, selected with `-P`:
 | Address translation | none | Sv32 (RV32), Sv39 (RV64) |
 | Main memory | 16 MiB at 0x00000000 | 128 MiB at 0x80000000 |
 | Devices | Trace, legacy Timer | CLINT, PLIC, NS16550A UART, test device (power off) |
-| End of simulation | `ECALL`, `EBREAK`, an access at or above 0x90000000, or `tohost` | power off (test device), `tohost` |
+| End of simulation | `ECALL`, an access at or above 0x90000000, `tohost`, or (without a trap handler) `EBREAK` | power off (test device), `tohost` |
 | `time` CSR | nanoseconds | 10 MHz (the CLINT `mtime`) |
 
 `misa` reports `I`, `M`, `A` and `C`, plus `S` and `U` in the `linux` profile. `MXL` is 1 on RV32 and 2 on RV64.
@@ -104,15 +104,13 @@ and CI fails if one of them starts to pass without being removed from the list.
 | --- | --- | --- |
 | Misaligned loads and stores raise address-misaligned exceptions. The specification allows this, but the tests expect hardware support or emulation. | both | `rv*ui-p-ma_data`, `rv*ui-v-ma_data` |
 | No trigger module (`tselect`, `tdata1`–`3`) | both | `rv*mi-p-breakpoint` |
-| `EBREAK` and `C.EBREAK` stop the simulation instead of only trapping (bare-metal convention) | `embedded` | `rv*mi-p-sbreak`, arch-test `ebreak`, `cebreak-01` |
-| An illegal shift amount stops the simulation | `embedded`, RV32 | `rv32mi-p-shamt` |
-| `EBREAK` on RV32 does not match the arch-test reference signature | `linux`, RV32 | arch-test `ebreak`, `cebreak-01` |
+| On a breakpoint, `mtval` is 0 (allowed); the RV32 arch-test reference expects the PC | both, RV32 | arch-test `ebreak`, `cebreak-01` |
 | PMP checks are not modelled | both | (no failing test) |
 | No F/D: Linux user space must be built for `rv64imac`/`lp64` (soft float) | `linux` | (no failing test) |
 
-The `embedded` profile keeps the stop-on-`EBREAK` and stop-on-unknown-instruction behaviour on purpose: bare-metal
-programs and debuggers rely on it. In the `linux` profile, `EBREAK` raises a breakpoint exception, and an unknown
-instruction raises an illegal-instruction exception.
+In the `embedded` profile, a program that has not installed a trap handler (`mtvec` = 0) stops at an `EBREAK` or an
+unknown instruction, as bare-metal programs and debuggers expect. Once `mtvec` is set, and always in the `linux`
+profile, `EBREAK` raises a breakpoint exception and an unknown instruction an illegal-instruction exception.
 
 ---
 
