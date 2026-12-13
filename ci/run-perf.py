@@ -22,7 +22,7 @@ import argparse
 import json
 import os
 import re
-import subprocess
+import subprocess  # nosec B404: runs the simulator, the cross-compiler and valgrind, no shell
 import sys
 from pathlib import Path
 
@@ -40,7 +40,8 @@ METRICS = {
 
 
 def run(cmd, **kwargs):
-    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    # Argument lists built by this script (no shell): the simulator, the cross-compiler, valgrind
+    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,  # nosec B603
                           errors="replace", check=False, **kwargs)
 
 
