@@ -19,6 +19,7 @@ namespace riscv_tlm::peripherals {
     PLIC::PLIC(sc_core::sc_module_name const &name, std::uint64_t base) :
             sc_module(name), socket("plic_socket"), irq_line("plic_irq"), base(base) {
         socket.register_b_transport(this, &PLIC::b_transport);
+        socket.register_transport_dbg(this, &PLIC::transport_dbg);
     }
 
     void PLIC::setSource(unsigned int source, bool level) {
@@ -43,7 +44,7 @@ namespace riscv_tlm::peripherals {
         return best_source;
     }
 
-    unsigned int PLIC::claim(unsigned int context) {
+    unsigned int PLIC::claimable(unsigned int context) const {
         /* A claim takes the highest-priority pending enabled source, even under the threshold */
         std::uint32_t candidates = pending & enable[context];
         unsigned int best_source = 0;
@@ -54,6 +55,11 @@ namespace riscv_tlm::peripherals {
                 best_priority = priority[source];
             }
         }
+        return best_source;
+    }
+
+    unsigned int PLIC::claim(unsigned int context) {
+        unsigned int best_source = claimable(context);
         if (best_source != 0) {
             pending &= ~(1U << best_source);
             claimed |= 1U << best_source;
@@ -166,5 +172,21 @@ namespace riscv_tlm::peripherals {
             std::memcpy(data, &value, 4);
         }
         trans.set_response_status(tlm::TLM_OK_RESPONSE);
+    }
+
+    /* Debug access: as b_transport, but reading claim/complete does not claim */
+    unsigned int PLIC::transport_dbg(tlm::tlm_generic_payload &trans) {
+        std::uint64_t offset = trans.get_address() - base;
+        if (trans.get_command() == tlm::TLM_READ_COMMAND && trans.get_data_length() == 4
+            && offset >= CONTEXT_OFFSET && (offset - CONTEXT_OFFSET) % CONTEXT_STRIDE == 4) {
+            std::uint64_t context = (offset - CONTEXT_OFFSET) / CONTEXT_STRIDE;
+            std::uint32_t value = context < CONTEXTS ? claimable(static_cast<unsigned int>(context)) : 0;
+            std::memcpy(trans.get_data_ptr(), &value, 4);
+            trans.set_response_status(tlm::TLM_OK_RESPONSE);
+            return 4;
+        }
+        sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
+        b_transport(trans, delay);
+        return trans.get_response_status() == tlm::TLM_OK_RESPONSE ? 4 : 0;
     }
 }

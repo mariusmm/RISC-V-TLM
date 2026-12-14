@@ -93,6 +93,14 @@ namespace riscv_tlm {
                                  sc_core::sc_time &delay);
 
         /**
+         * @brief Debug access (TLM transport_dbg) at a physical address: the main memory and
+         *        the devices, without simulated time and without read side effects. Device
+         *        writes are refused while the simulation is not running
+         * @return the number of bytes read or written (0 if nothing answers at the address)
+         */
+        unsigned int transport_dbg(tlm::tlm_generic_payload &trans);
+
+        /**
          * @brief Set the tohost address (riscv-tests convention)
          *
          * A write to this address stops the simulation and stores the
@@ -148,6 +156,10 @@ namespace riscv_tlm {
         std::uint32_t power_off_code = 0;
 
         void testDevice(tlm::tlm_generic_payload &trans);
+
+        /* Debug access to a device, split into accesses of its register width */
+        static unsigned int deviceDebug(tlm::tlm_fw_transport_if<> *device, unsigned int width,
+                                        tlm::tlm_generic_payload &trans);
         std::uint64_t tohost_value = 0;
 
         bool data_direct_mem_ptr(tlm::tlm_generic_payload &gp, tlm::tlm_dmi &dmi_data);

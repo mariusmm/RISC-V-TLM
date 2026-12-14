@@ -17,6 +17,7 @@ namespace riscv_tlm::peripherals {
     UART::UART(sc_core::sc_module_name const &name, std::uint64_t base, bool enabled) :
             sc_module(name), socket("uart_socket"), base(base), enabled(enabled) {
         socket.register_b_transport(this, &UART::b_transport);
+        socket.register_transport_dbg(this, &UART::transport_dbg);
         if (!enabled) {
             return;
         }
@@ -80,7 +81,7 @@ namespace riscv_tlm::peripherals {
         }
     }
 
-    std::uint8_t UART::readRegister(unsigned int offset) {
+    std::uint8_t UART::readRegister(unsigned int offset, bool peek) {
         bool dlab = lcr & LCR_DLAB;
         switch (offset) {
             case 0:
@@ -90,8 +91,10 @@ namespace riscv_tlm::peripherals {
                     std::uint8_t byte = 0;
                     if (!rx_fifo.empty()) {
                         byte = rx_fifo.front();
-                        rx_fifo.pop_front();
-                        updateIrq();
+                        if (!peek) {
+                            rx_fifo.pop_front();
+                            updateIrq();
+                        }
                     }
                     return byte;
                 }
@@ -103,8 +106,10 @@ namespace riscv_tlm::peripherals {
                     iir = IIR_RDI;
                 } else if ((ier & IER_THRI) && thr_interrupt) {
                     iir = IIR_THRI;
-                    thr_interrupt = false;   /* reading IIR clears a THRE interrupt */
-                    updateIrq();
+                    if (!peek) {
+                        thr_interrupt = false;   /* reading IIR clears a THRE interrupt */
+                        updateIrq();
+                    }
                 }
                 return iir | ((fcr & FCR_ENABLE) ? IIR_FIFO : 0);
             }
@@ -195,5 +200,21 @@ namespace riscv_tlm::peripherals {
             writeRegister(static_cast<unsigned int>(offset), data[0]);
         }
         trans.set_response_status(tlm::TLM_OK_RESPONSE);
+    }
+
+    unsigned int UART::transport_dbg(tlm::tlm_generic_payload &trans) {
+        std::uint64_t offset = trans.get_address() - base;
+        unsigned int len = trans.get_data_length();
+        unsigned char *data = trans.get_data_ptr();
+        if (trans.get_command() == tlm::TLM_WRITE_COMMAND) {
+            sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
+            b_transport(trans, delay);
+            return len;
+        }
+        std::memset(data, 0, len);
+        if (offset < 8 && len != 0) {
+            data[0] = readRegister(static_cast<unsigned int>(offset), true);
+        }
+        return len;
     }
 }

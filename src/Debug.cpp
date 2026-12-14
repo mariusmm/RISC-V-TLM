@@ -120,19 +120,110 @@ namespace riscv_tlm {
         constexpr std::uint64_t csr_count = 4096;
     }
 
-    Debug::Debug(riscv_tlm::CPURV32 *cpu, Memory *mem, unsigned port)
-            : sc_module(sc_core::sc_module_name("Debug")), dbg_mem(mem) {
+    namespace {
+        /* GDB names of the integer registers (org.gnu.gdb.riscv.cpu) */
+        constexpr const char *x_names[32] = {
+                "zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2",
+                "fp", "s1", "a0", "a1", "a2", "a3", "a4", "a5",
+                "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7",
+                "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6"};
+
+        std::string csr_name(int csr) {
+            switch (csr) {
+                case 0x100: return "sstatus";
+                case 0x104: return "sie";
+                case 0x105: return "stvec";
+                case 0x106: return "scounteren";
+                case 0x140: return "sscratch";
+                case 0x141: return "sepc";
+                case 0x142: return "scause";
+                case 0x143: return "stval";
+                case 0x144: return "sip";
+                case 0x180: return "satp";
+                case 0x300: return "mstatus";
+                case 0x301: return "misa";
+                case 0x302: return "medeleg";
+                case 0x303: return "mideleg";
+                case 0x304: return "mie";
+                case 0x305: return "mtvec";
+                case 0x306: return "mcounteren";
+                case 0x310: return "mstatush";
+                case 0x340: return "mscratch";
+                case 0x341: return "mepc";
+                case 0x342: return "mcause";
+                case 0x343: return "mtval";
+                case 0x344: return "mip";
+                case 0xB00: return "mcycle";
+                case 0xB02: return "minstret";
+                case 0xB80: return "mcycleh";
+                case 0xB82: return "minstreth";
+                case 0xC00: return "cycle";
+                case 0xC01: return "time";
+                case 0xC02: return "instret";
+                case 0xC80: return "cycleh";
+                case 0xC81: return "timeh";
+                case 0xC82: return "instreth";
+                case 0xF11: return "mvendorid";
+                case 0xF12: return "marchid";
+                case 0xF13: return "mimpid";
+                case 0xF14: return "mhartid";
+                default: break;
+            }
+            if (csr >= 0x3A0 && csr <= 0x3AF) return "pmpcfg" + std::to_string(csr - 0x3A0);
+            if (csr >= 0x3B0 && csr <= 0x3EF) return "pmpaddr" + std::to_string(csr - 0x3B0);
+            if (csr >= 0x323 && csr <= 0x33F) return "mhpmevent" + std::to_string(csr - 0x320);
+            if (csr >= 0xB03 && csr <= 0xB1F) return "mhpmcounter" + std::to_string(csr - 0xB00);
+            if (csr >= 0xB83 && csr <= 0xB9F) return "mhpmcounter" + std::to_string(csr - 0xB80) + "h";
+            if (csr >= 0xC03 && csr <= 0xC1F) return "hpmcounter" + std::to_string(csr - 0xC00);
+            if (csr >= 0xC83 && csr <= 0xC9F) return "hpmcounter" + std::to_string(csr - 0xC80) + "h";
+            std::string name = "csr";
+            for (int shift = 8; shift >= 0; shift -= 4) {
+                name += hex_digits[(csr >> shift) & 0xF];
+            }
+            return name;
+        }
+    }
+
+    /* Target description: the integer registers, pc and the CSRs of this configuration */
+    template<typename T>
+    std::string Debug::target_description(const Registers<T> *regs) {
+        const std::string bits = std::to_string(sizeof(T) * 8);
+        std::string xml = "<?xml version=\"1.0\"?>\n<!DOCTYPE target SYSTEM \"gdb-target.dtd\">\n<target>\n";
+        xml += std::string("<architecture>riscv:rv") + bits + "</architecture>\n";
+        xml += "<feature name=\"org.gnu.gdb.riscv.cpu\">\n";
+        for (unsigned i = 0; i < 32; i++) {
+            const char *type = i == 1 ? "code_ptr" : i == 2 ? "data_ptr" : "int";
+            xml += std::string("<reg name=\"") + x_names[i] + "\" bitsize=\"" + bits + "\" type=\"" + type
+                   + "\" regnum=\"" + std::to_string(i) + "\"/>\n";
+        }
+        xml += "<reg name=\"pc\" bitsize=\"" + bits + "\" type=\"code_ptr\" regnum=\"32\"/>\n</feature>\n";
+        xml += "<feature name=\"org.gnu.gdb.riscv.csr\">\n";
+        for (int csr = 0; csr < static_cast<int>(csr_count); csr++) {
+            if (regs->csrImplemented(csr)) {
+                xml += "<reg name=\"" + csr_name(csr) + "\" bitsize=\"" + bits + "\" type=\"int\" regnum=\""
+                       + std::to_string(first_csr_regnum + static_cast<std::uint64_t>(csr)) + "\"/>\n";
+            }
+        }
+        xml += "</feature>\n</target>\n";
+        return xml;
+    }
+
+    Debug::Debug(riscv_tlm::CPURV32 *cpu, BusCtrl *bus, unsigned port)
+            : sc_module(sc_core::sc_module_name("Debug")), dbg_bus(bus), mem_intf(cpu->mem_intf) {
+        target_xml = target_description(cpu->getRegisterBank());
         wait_for_gdb(port);
         serve(cpu, cpu->getRegisterBank());
     }
 
-    Debug::Debug(riscv_tlm::CPURV64 *cpu, Memory *mem, unsigned port)
-            : sc_module(sc_core::sc_module_name("Debug")), dbg_mem(mem) {
+    Debug::Debug(riscv_tlm::CPURV64 *cpu, BusCtrl *bus, unsigned port)
+            : sc_module(sc_core::sc_module_name("Debug")), dbg_bus(bus), mem_intf(cpu->mem_intf) {
+        target_xml = target_description(cpu->getRegisterBank());
         wait_for_gdb(port);
         serve(cpu, cpu->getRegisterBank());
     }
 
     Debug::~Debug() {
+        mem_intf->setWatchpoints(nullptr);
         if (conn >= 0) {
             close(conn);
         }
@@ -260,14 +351,9 @@ namespace riscv_tlm {
         len = std::min<std::uint64_t>(len, max_block);
         std::vector<unsigned char> data(len);
 
-        tlm::tlm_generic_payload trans;
-        trans.set_command(tlm::TLM_READ_COMMAND);
-        trans.set_address(addr);
-        trans.set_data_ptr(data.data());
-        trans.set_data_length(static_cast<unsigned>(len));
-        unsigned got = dbg_mem->transport_dbg(trans);
+        unsigned got = access_memory(addr, data.data(), static_cast<unsigned>(len), false);
         if (got == 0 && len != 0) {
-            return "E14";   /* EFAULT: outside the main memory */
+            return "E14";   /* EFAULT: not mapped, or nothing at the address */
         }
         return to_hex(data.data(), got);
     }
@@ -289,28 +375,107 @@ namespace riscv_tlm {
             return "OK";
         }
 
-        tlm::tlm_generic_payload trans;
-        trans.set_command(tlm::TLM_WRITE_COMMAND);
-        trans.set_address(addr);
-        trans.set_data_ptr(data.data());
-        trans.set_data_length(static_cast<unsigned>(len));
-        if (dbg_mem->transport_dbg(trans) != len) {
+        if (access_memory(addr, data.data(), static_cast<unsigned>(len), true) != len) {
             return "E14";
         }
         return "OK";
     }
 
+    /* Memory access at a virtual address, page by page: the MMU translates it as a data access
+       in the current mode (without permission checks) and the bus routes it */
+    unsigned Debug::access_memory(std::uint64_t addr, unsigned char *data, unsigned len, bool write) {
+        constexpr std::uint64_t page = 4096;
+        AddressTranslator *mmu = mem_intf->getTranslator();
+        unsigned done = 0;
+        while (done < len) {
+            std::uint64_t vaddr = addr + done;
+            auto chunk = static_cast<unsigned>(std::min<std::uint64_t>(len - done, page - (vaddr % page)));
+            std::uint64_t paddr = vaddr;
+            if (mmu != nullptr && !mmu->debugTranslate(vaddr, paddr)) {
+                break;
+            }
+            tlm::tlm_generic_payload trans;
+            trans.set_command(write ? tlm::TLM_WRITE_COMMAND : tlm::TLM_READ_COMMAND);
+            trans.set_address(paddr);
+            trans.set_data_ptr(data + done);
+            trans.set_data_length(chunk);
+            unsigned n = dbg_bus->transport_dbg(trans);
+            done += n;
+            if (n < chunk) {
+                break;
+            }
+        }
+        return done;
+    }
+
+    /* qXfer:features:read:target.xml:offset,length */
+    std::string Debug::read_features(const std::string &packet) const {
+        const std::string prefix = "qXfer:features:read:target.xml:";
+        if (packet.rfind(prefix, 0) != 0) {
+            return "E00";   /* no other annex */
+        }
+        std::string args = packet.substr(prefix.size());
+        auto comma = args.find(',');
+        std::uint64_t offset = 0;
+        std::uint64_t length = 0;
+        if (comma == std::string::npos || !parse_number(args.substr(0, comma), offset) ||
+            !parse_number(args.substr(comma + 1), length)) {
+            return "E01";
+        }
+        if (offset >= target_xml.size()) {
+            return "l";
+        }
+        std::string part = target_xml.substr(offset, length);
+        return (offset + part.size() >= target_xml.size() ? "l" : "m") + part;
+    }
+
+    /* Stop reply after a resume: a watchpoint hit names its kind and address */
+    std::string Debug::stop_reply(const char *signal) {
+        if (!watchpoints.hit) {
+            return std::string("S") + signal;
+        }
+        watchpoints.hit = false;
+        const char *kind = watchpoints.hit_kind == Watchpoints::Kind::Write ? "watch"
+                         : watchpoints.hit_kind == Watchpoints::Kind::Read ? "rwatch" : "awatch";
+        std::string addr;
+        std::uint64_t value = watchpoints.hit_addr;
+        do {
+            addr.insert(addr.begin(), hex_digits[value & 0xF]);
+            value >>= 4;
+        } while (value != 0);
+        return std::string("T") + signal + kind + ":" + addr + ";";
+    }
+
     /* Z0/Z1 (insert) and z0/z1 (remove) addr,kind: software and hardware breakpoints are the
        same here, the simulator checks the PC */
     std::string Debug::breakpoint(const std::string &packet) {
-        if (packet.size() < 4 || (packet[1] != '0' && packet[1] != '1') || packet[2] != ',') {
-            return "";   /* watchpoints are not supported */
+        if (packet.size() < 4 || packet[1] < '0' || packet[1] > '4' || packet[2] != ',') {
+            return "";
         }
         auto comma = packet.find(',', 3);
         std::uint64_t addr = 0;
         if (!parse_number(packet.substr(3, comma == std::string::npos ? std::string::npos : comma - 3),
                           addr)) {
             return "E01";
+        }
+        if (packet[1] >= '2') {
+            /* Z2 write, Z3 read, Z4 access watchpoint: addr,length */
+            auto end = packet.find_first_of(";", comma + 1);
+            std::uint64_t length = 0;
+            if (comma == std::string::npos || !parse_number(packet.substr(comma + 1,
+                    end == std::string::npos ? std::string::npos : end - comma - 1), length) || length == 0) {
+                return "E01";
+            }
+            auto kind = packet[1] == '2' ? Watchpoints::Kind::Write
+                      : packet[1] == '3' ? Watchpoints::Kind::Read : Watchpoints::Kind::Access;
+            if (packet[0] == 'Z') {
+                watchpoints.insert(addr, length, kind);
+            } else {
+                watchpoints.remove(addr, length, kind);
+            }
+            /* No check on the memory path while there are no watchpoints */
+            mem_intf->setWatchpoints(watchpoints.empty() ? nullptr : &watchpoints);
+            return "OK";
         }
         if (packet[0] == 'Z') {
             breakpoints.insert(addr);
@@ -324,22 +489,23 @@ namespace riscv_tlm {
        a Ctrl-C; returns the stop reply */
     template<typename T>
     std::string Debug::resume(CPU *cpu, Registers<T> *regs, bool step) {
+        watchpoints.hit = false;
         if (step) {
             cpu->CPU_step();
-            return "S05";
+            return stop_reply("05");
         }
         unsigned count = 0;
         while (true) {
-            if (cpu->CPU_step()) {
-                return "S05";
+            if (cpu->CPU_step() || watchpoints.hit) {
+                return stop_reply("05");
             }
             if (breakpoints.count(static_cast<std::uint64_t>(regs->getPC())) != 0) {
-                return "S05";
+                return stop_reply("05");
             }
             if (++count == interrupt_poll_interval) {
                 count = 0;
                 if (interrupt_requested()) {
-                    return "S02";   /* SIGINT */
+                    return stop_reply("02");   /* SIGINT */
                 }
             }
         }
@@ -357,7 +523,7 @@ namespace riscv_tlm {
                 reply = "S05";
             } else if (cmd == 'g') {
                 for (unsigned i = 0; i < 32; i++) {
-                    reply += reg_to_hex<T>(regs->getValue(i));
+                    reply += reg_to_hex<T>(regs->peekValue(i));
                 }
                 reply += reg_to_hex<T>(regs->getPC());
             } else if (cmd == 'G') {
@@ -371,7 +537,7 @@ namespace riscv_tlm {
                         ok = reg_from_hex<T>(packet.substr(1 + i * width, width), value);
                         if (ok) {
                             if (i < 32) {
-                                regs->setValue(i, value);
+                                regs->pokeValue(i, value);
                             } else {
                                 regs->setPC(value);
                             }
@@ -384,7 +550,7 @@ namespace riscv_tlm {
                 if (!parse_number(packet.substr(1), n)) {
                     reply = "E01";
                 } else if (n < 32) {
-                    reply = reg_to_hex<T>(regs->getValue(static_cast<unsigned>(n)));
+                    reply = reg_to_hex<T>(regs->peekValue(static_cast<unsigned>(n)));
                 } else if (n == 32) {
                     reply = reg_to_hex<T>(regs->getPC());
                 } else if (n >= first_csr_regnum && n < first_csr_regnum + csr_count) {
@@ -400,7 +566,7 @@ namespace riscv_tlm {
                     !reg_from_hex<T>(packet.substr(eq + 1), value)) {
                     reply = "E01";
                 } else if (n < 32) {
-                    regs->setValue(static_cast<unsigned>(n), value);
+                    regs->pokeValue(static_cast<unsigned>(n), value);
                     reply = "OK";
                 } else if (n == 32) {
                     regs->setPC(value);
@@ -443,7 +609,9 @@ namespace riscv_tlm {
             } else if (cmd == 'Z' || cmd == 'z') {
                 reply = breakpoint(packet);
             } else if (packet.rfind("qSupported", 0) == 0) {
-                reply = "PacketSize=1000";
+                reply = "PacketSize=1000;qXfer:features:read+";
+            } else if (packet.rfind("qXfer:features:read:", 0) == 0) {
+                reply = read_features(packet);
             } else if (cmd == 'H') {
                 reply = "OK";   /* single thread */
             } else if (packet == "qAttached") {

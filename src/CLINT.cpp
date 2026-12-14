@@ -15,6 +15,7 @@ namespace riscv_tlm::peripherals {
     CLINT::CLINT(sc_core::sc_module_name const &name, std::uint64_t base) :
             sc_module(name), socket("clint_socket"), irq_line("clint_irq"), base(base) {
         socket.register_b_transport(this, &CLINT::b_transport);
+        socket.register_transport_dbg(this, &CLINT::transport_dbg);
         SC_THREAD(run);
     }
 
@@ -134,5 +135,12 @@ namespace riscv_tlm::peripherals {
                 break;
         }
         trans.set_response_status(tlm::TLM_OK_RESPONSE);
+    }
+
+    /* Debug access: the reads have no side effects */
+    unsigned int CLINT::transport_dbg(tlm::tlm_generic_payload &trans) {
+        sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
+        b_transport(trans, delay);
+        return trans.get_response_status() == tlm::TLM_OK_RESPONSE ? trans.get_data_length() : 0;
     }
 }

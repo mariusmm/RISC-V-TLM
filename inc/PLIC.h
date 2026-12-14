@@ -65,11 +65,15 @@ namespace riscv_tlm::peripherals {
         std::array<bool, CONTEXTS> output{};
 
         void b_transport(tlm::tlm_generic_payload &trans, sc_core::sc_time &delay);
+        unsigned int transport_dbg(tlm::tlm_generic_payload &trans);
 
         /* Highest-priority source a context can take (0: none) */
         unsigned int best(unsigned int context) const;
 
         unsigned int claim(unsigned int context);
+
+        /* The source a claim would take now (0: none) */
+        unsigned int claimable(unsigned int context) const;
 
         void complete(unsigned int context, std::uint32_t source);
 

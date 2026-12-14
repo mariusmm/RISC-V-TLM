@@ -21,6 +21,7 @@ namespace riscv_tlm {
             "trace_socket") {
         cpu_instr_socket.register_b_transport(this, &BusCtrl::b_transport);
         cpu_data_socket.register_b_transport(this, &BusCtrl::b_transport);
+        cpu_data_socket.register_transport_dbg(this, &BusCtrl::transport_dbg);
 
         cpu_instr_socket.register_get_direct_mem_ptr(this,
                                                      &BusCtrl::instr_direct_mem_ptr);
@@ -52,6 +53,106 @@ namespace riscv_tlm {
         }
         power_off_requested = true;
         sc_core::sc_stop();
+    }
+
+    unsigned int BusCtrl::deviceDebug(tlm::tlm_fw_transport_if<> *device, unsigned int width,
+                                      tlm::tlm_generic_payload &trans) {
+        const std::uint64_t start = trans.get_address();
+        const unsigned int len = trans.get_data_length();
+        unsigned char *data = trans.get_data_ptr();
+        const bool write = trans.get_command() == tlm::TLM_WRITE_COMMAND;
+
+        unsigned int done = 0;
+        while (done < len) {
+            std::uint64_t addr = start + done;
+            std::uint64_t word = addr & ~static_cast<std::uint64_t>(width - 1);
+            auto first = static_cast<unsigned int>(addr - word);
+            unsigned int count = std::min(width - first, len - done);
+
+            unsigned char buffer[8] = {};
+            tlm::tlm_generic_payload part;
+            part.set_address(word);
+            part.set_data_ptr(buffer);
+            part.set_data_length(width);
+            /* A partial write keeps the other bytes of the register */
+            if (!write || count != width) {
+                part.set_command(tlm::TLM_READ_COMMAND);
+                if (device->transport_dbg(part) != width) {
+                    break;
+                }
+            }
+            if (write) {
+                std::memcpy(buffer + first, data + done, count);
+                part.set_command(tlm::TLM_WRITE_COMMAND);
+                if (device->transport_dbg(part) != width) {
+                    break;
+                }
+            } else {
+                std::memcpy(data + done, buffer + first, count);
+            }
+            done += count;
+        }
+        return done;
+    }
+
+    unsigned int BusCtrl::transport_dbg(tlm::tlm_generic_payload &trans) {
+        const std::uint64_t address = trans.get_address();
+        const unsigned int len = trans.get_data_length();
+
+        if (address - ram_start < ram_length) {
+            trans.set_data_length(static_cast<unsigned int>(
+                    std::min<std::uint64_t>(len, ram_start + ram_length - address)));
+            unsigned int done = memory_socket->transport_dbg(trans);
+            trans.set_data_length(len);
+            return done;
+        }
+
+        /* The device, its end address and its register width */
+        tlm::tlm_fw_transport_if<> *device = nullptr;
+        std::uint64_t device_end = 0;
+        unsigned int width = 4;
+        if (!legacy_map) {
+            if (address - platform::UART_BASE < platform::UART_SIZE) {
+                device = uart_socket.operator->();
+                device_end = platform::UART_BASE + platform::UART_SIZE;
+                width = 1;
+            } else if (address - platform::PLIC_BASE < platform::PLIC_SIZE) {
+                device = plic_socket.operator->();
+                device_end = platform::PLIC_BASE + platform::PLIC_SIZE;
+            } else if (address - platform::CLINT_BASE < platform::CLINT_SIZE) {
+                device = clint_socket.operator->();
+                device_end = platform::CLINT_BASE + platform::CLINT_SIZE;
+            } else if (address - platform::TEST_BASE < platform::TEST_SIZE) {
+                /* The test device reads as zero; a debugger write must not power off */
+                if (trans.get_command() != tlm::TLM_READ_COMMAND) {
+                    return 0;
+                }
+                auto count = static_cast<unsigned int>(
+                        std::min<std::uint64_t>(len, platform::TEST_BASE + platform::TEST_SIZE - address));
+                std::memset(trans.get_data_ptr(), 0, count);
+                return count;
+            }
+        } else if (address - TIMER_MEMORY_ADDRESS_LO < 16) {
+            device = timer_socket.operator->();
+            device_end = TIMER_MEMORY_ADDRESS_LO + 16;
+        } else if (address - TRACE_MEMORY_ADDRESS < 4) {
+            device = trace_socket.operator->();
+            device_end = TRACE_MEMORY_ADDRESS + 4;
+            width = 1;
+        }
+        if (device == nullptr) {
+            return 0;
+        }
+        /* Before sc_start a device write could raise an interrupt line, whose socket is not
+           bound until the end of elaboration: device registers are read-only then */
+        if (trans.get_command() == tlm::TLM_WRITE_COMMAND && !sc_core::sc_is_running()) {
+            return 0;
+        }
+
+        trans.set_data_length(static_cast<unsigned int>(std::min<std::uint64_t>(len, device_end - address)));
+        unsigned int done = deviceDebug(device, width, trans);
+        trans.set_data_length(len);
+        return done;
     }
 
     void BusCtrl::b_transport(tlm::tlm_generic_payload &trans,
