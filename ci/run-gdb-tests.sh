@@ -30,7 +30,8 @@ wait_for() {
 }
 
 # Expected lines in the GDB output (extended regular expressions: the $ are literal)
-# shellcheck disable=SC2016,SC2034  # literal $; used by name in run_session
+# (the $ are literal; run_session reads the arrays by name)
+# shellcheck disable=SC2016,SC2034
 EMBEDDED_EXPECTED=(
     'Breakpoint 1, add \(a=0, b=0\)'
     '^#1 .* in main \(\)'
@@ -53,7 +54,8 @@ EMBEDDED_EXPECTED=(
     '^\$8 = 1$'
     'Remote target\) killed'
 )
-# shellcheck disable=SC2016,SC2034  # literal $; used by name in run_session
+# (the $ are literal; run_session reads the arrays by name)
+# shellcheck disable=SC2016,SC2034
 LINUX_EXPECTED=(
     '^0x10000005:[[:space:]]+0x60$'
     '^0x10000007:[[:space:]]+0x00$'
