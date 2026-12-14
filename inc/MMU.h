@@ -72,6 +72,48 @@ namespace riscv_tlm {
             }
         }
 
+        bool debugTranslate(std::uint64_t vaddr, std::uint64_t &paddr) override {
+            PrivilegeMode priv = regs->getMode();
+            T status = *mstatus;
+            if (priv == PrivilegeMode::Machine && (status & MSTATUS_MPRV)) {
+                priv = static_cast<PrivilegeMode>((status >> MSTATUS_MPP_SHIFT) & 0x3);
+            }
+            T satp_value = *satp;
+            if (priv == PrivilegeMode::Machine || !pagingEnabled(satp_value)) {
+                paddr = vaddr;
+                return true;
+            }
+            if constexpr (sizeof(T) == 4) {
+                vaddr &= 0xFFFFFFFFULL;
+            } else {
+                auto high = static_cast<std::int64_t>(vaddr) >> 38;
+                if (high != 0 && high != -1) {
+                    return false;
+                }
+            }
+
+            std::uint64_t table = (static_cast<std::uint64_t>(satp_value) & ((1ULL << PPN_BITS) - 1)) << PAGE_SHIFT;
+            try {
+                for (int level = LEVELS - 1; level >= 0; --level) {
+                    std::uint64_t vpn_i = (vaddr >> (PAGE_SHIFT + level * VPN_BITS)) & ((1ULL << VPN_BITS) - 1);
+                    std::uint64_t pte = readPte(table + vpn_i * PTE_SIZE);
+                    if (!(pte & PTE_V) || (!(pte & PTE_R) && (pte & PTE_W))) {
+                        return false;
+                    }
+                    std::uint64_t ppn = (pte >> 10) & ((1ULL << PPN_BITS) - 1);
+                    if (pte & (PTE_R | PTE_X)) {
+                        std::uint64_t offset_mask = (1ULL << (PAGE_SHIFT + level * VPN_BITS)) - 1;
+                        paddr = ((ppn << PAGE_SHIFT) & ~offset_mask) | (vaddr & offset_mask);
+                        return true;
+                    }
+                    table = ppn << PAGE_SHIFT;
+                }
+            } catch (const MemoryTrap &) {
+                /* A page-table access hit nothing on the bus */
+            }
+            return false;
+        }
+
         void flush() override {
             for (auto &entry : tlb) {
                 entry.valid = false;

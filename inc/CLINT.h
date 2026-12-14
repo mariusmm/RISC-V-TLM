@@ -45,6 +45,7 @@ namespace riscv_tlm::peripherals {
         sc_core::sc_event timer_event;
 
         void b_transport(tlm::tlm_generic_payload &trans, sc_core::sc_time &delay);
+        unsigned int transport_dbg(tlm::tlm_generic_payload &trans);
 
         [[noreturn]] void run();
 

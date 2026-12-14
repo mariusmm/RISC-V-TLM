@@ -1,8 +1,7 @@
-# GDB server test session; ci/run-gdb-tests.sh checks the output
+# GDB server test session (embedded profile); ci/run-gdb-tests.sh connects GDB and checks the output
 set pagination off
 set confirm off
 set height 0
-target remote :1234
 
 echo === start\n
 info registers pc
@@ -34,13 +33,25 @@ set var acc = 1000
 print acc
 x/1dw &acc
 
-echo === step\n
+echo === watch\n
 delete
+watch acc
+continue
+delete
+rwatch acc
+continue
+delete
+
+echo === step\n
 stepi
 next
 
 echo === csr\n
 maint packet p341
+info registers mstatus
+
+echo === devices\n
+x/1xw 0x40004000
 
 echo === interrupt\n
 # the script sends SIGINT to GDB, which sends Ctrl-C to the simulator

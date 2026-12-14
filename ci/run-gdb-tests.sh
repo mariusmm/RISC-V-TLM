@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Test the GDB server (-D) on RV32 and RV64: GDB runs ci/gdb/session.gdb against a small
-# program and the output is checked for breakpoints, registers, backtrace, finish, memory
-# writes, stepping, a CSR read, Ctrl-C and kill.
+# Test the GDB server on RV32 and RV64 with two GDB sessions:
+#   embedded (ci/gdb/session.gdb, prog.c): breakpoints, registers, backtrace, finish, memory
+#     writes, watchpoints, stepping, CSRs, a device register read, Ctrl-C and kill
+#   linux (ci/gdb/mmu.gdb, mmu.S): device registers through the bus in M-mode, then memory
+#     at virtual addresses in S-mode with paging on, and an unmapped address
 #
 # Usage: ci/run-gdb-tests.sh <RISCV_TLM binary>
 # Environment:
 #   RISCV_PREFIX  toolchain prefix (default riscv-none-elf-)
 #   WORK_DIR      build/output directory (default build/gdb)
+#   GDB_PORT      TCP port for the GDB server (default 1234)
 set -uo pipefail
 
 SIM=$(realpath "$1")
@@ -14,6 +17,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PREFIX=${RISCV_PREFIX:-riscv-none-elf-}
 GDB=${PREFIX}gdb
 WORK=${WORK_DIR:-$ROOT/build/gdb}
+PORT=${GDB_PORT:-1234}
 mkdir -p "$WORK"
 
 # Waits up to $2 seconds for the command in $1 to succeed
@@ -26,8 +30,9 @@ wait_for() {
 }
 
 # Expected lines in the GDB output (extended regular expressions: the $ are literal)
-# shellcheck disable=SC2016
-EXPECTED=(
+# run_session reads these arrays by name
+# shellcheck disable=SC2016,SC2034
+EMBEDDED_EXPECTED=(
     'Breakpoint 1, add \(a=0, b=0\)'
     '^#1 .* in main \(\)'
     '^\$3 = 1$'
@@ -37,55 +42,70 @@ EXPECTED=(
     'Value returned is \$6 = 6'
     '^\$7 = 1000$'
     '<acc>:[[:space:]]+1000$'
+    '^Hardware watchpoint 2: acc$'
+    '^Old value = 1000$'
+    '^New value = 6$'
+    '^Hardware read watchpoint 3: acc$'
+    '^Value = 6$'
     'received: "0018'
+    '^mstatus +0x1800'
+    '^0x40004000:[[:space:]]+0x00000000$'
     'Program received signal SIGINT'
     '^\$8 = 1$'
     'Remote target\) killed'
 )
+# run_session reads these arrays by name
+# shellcheck disable=SC2016,SC2034
+LINUX_EXPECTED=(
+    '^0x10000005:[[:space:]]+0x60$'
+    '^0x10000007:[[:space:]]+0x00$'
+    '^0xc000000:[[:space:]]+0x00000000$'
+    '^mhartid +0x0'
+    'Breakpoint 1, s_loop \(\)'
+    '^\$1 = 0x12345678$'
+    '^0x40000000:[[:space:]]+0x12345678$'
+    '^\$2 = 1$'
+    'Cannot access memory at address 0x10000005'
+)
 
-status=0
-for xlen in 32 64; do
-    if [ $xlen = 64 ]; then abi=lp64; else abi=ilp32; fi
-    name=rv$xlen-gdb
-    elf=$WORK/$name.elf
-    simlog=$WORK/$name-sim.log
-    gdblog=$WORK/$name-gdb.log
+# run_session <name> <elf> <session.gdb> <interrupt: yes|no> <expected array name> <simulator args...>
+run_session() {
+    local name=$1 elf=$2 session=$3 interrupt=$4
+    local -n expected=$5
+    shift 5
+    local simlog=$WORK/$name-sim.log
+    local gdblog=$WORK/$name-gdb.log
     : > "$simlog"; : > "$gdblog"
 
-    if ! "${PREFIX}gcc" -g -O0 -march=rv${xlen}i -mabi=$abi -mcmodel=medany -nostdlib -nostartfiles \
-            -T"$ROOT/ci/gdb/link.ld" "$ROOT/ci/gdb/start.S" "$ROOT/ci/gdb/prog.c" -o "$elf" > "$gdblog" 2>&1; then
-        echo "FAIL  $name (build error, see $gdblog)"; status=1; continue
-    fi
-
-    "$SIM" -D -R $xlen -f "$elf" > "$simlog" 2>&1 &
-    sim_pid=$!
+    "$SIM" "$@" -g "$PORT" -f "$elf" > "$simlog" 2>&1 &
+    local sim_pid=$!
     if ! wait_for "grep -q 'Waiting for GDB' '$simlog'" 10; then
-        echo "FAIL  $name (the simulator did not wait for GDB, see $simlog)"; status=1
-        kill $sim_pid 2>/dev/null; wait $sim_pid 2>/dev/null; continue
+        echo "FAIL  $name (the simulator did not wait for GDB, see $simlog)"
+        kill $sim_pid 2>/dev/null; wait $sim_pid 2>/dev/null; return 1
     fi
 
-    "$GDB" -q -batch -x "$ROOT/ci/gdb/session.gdb" "$elf" > "$gdblog" 2>&1 &
-    gdb_pid=$!
-    # The session ends with a continue that only Ctrl-C stops: GDB sends it on SIGINT
-    if wait_for "grep -q '=== interrupt' '$gdblog'" 30; then
+    "$GDB" -q -batch -ex "target remote :$PORT" -x "$session" "$elf" > "$gdblog" 2>&1 &
+    local gdb_pid=$!
+    # The embedded session ends with a continue that only Ctrl-C stops: GDB sends it on SIGINT
+    if [ "$interrupt" = yes ] && wait_for "grep -q '=== interrupt' '$gdblog'" 30; then
         sleep 1
         kill -INT $gdb_pid 2>/dev/null
     fi
     if ! wait_for "! kill -0 $gdb_pid 2>/dev/null" 30; then
-        echo "FAIL  $name (GDB did not finish, see $gdblog)"; status=1
-        kill $gdb_pid $sim_pid 2>/dev/null; wait $gdb_pid $sim_pid 2>/dev/null; continue
+        echo "FAIL  $name (GDB did not finish, see $gdblog)"
+        kill $gdb_pid $sim_pid 2>/dev/null; wait $gdb_pid $sim_pid 2>/dev/null; return 1
     fi
     wait $gdb_pid 2>/dev/null
 
     # kill ends the simulation
     if ! wait_for "! kill -0 $sim_pid 2>/dev/null" 10; then
-        echo "FAIL  $name (the simulator did not end after kill, see $simlog)"; status=1
-        kill $sim_pid 2>/dev/null; wait $sim_pid 2>/dev/null; continue
+        echo "FAIL  $name (the simulator did not end after kill, see $simlog)"
+        kill $sim_pid 2>/dev/null; wait $sim_pid 2>/dev/null; return 1
     fi
-    wait $sim_pid; sim_rc=$?
+    wait $sim_pid
+    local sim_rc=$? failed=0
 
-    failed=0
-    for re in "${EXPECTED[@]}"; do
+    for re in "${expected[@]}"; do
         if ! grep -Eq "$re" "$gdblog"; then
             echo "      missing: $re"; failed=1
         fi
@@ -94,9 +114,31 @@ for xlen in 32 64; do
         echo "      simulator exit code $sim_rc"; failed=1
     fi
     if [ $failed -ne 0 ]; then
-        echo "FAIL  $name (see $gdblog and $simlog)"; status=1
+        echo "FAIL  $name (see $gdblog and $simlog)"; return 1
+    fi
+    echo "PASS  $name"
+}
+
+status=0
+for xlen in 32 64; do
+    if [ $xlen = 64 ]; then abi=lp64; else abi=ilp32; fi
+
+    name=rv$xlen-gdb
+    elf=$WORK/$name.elf
+    if ! "${PREFIX}gcc" -g -O0 -march=rv${xlen}i -mabi=$abi -mcmodel=medany -nostdlib -nostartfiles \
+            -T"$ROOT/ci/gdb/link.ld" "$ROOT/ci/gdb/start.S" "$ROOT/ci/gdb/prog.c" -o "$elf" > "$WORK/$name-build.log" 2>&1; then
+        echo "FAIL  $name (build error, see $WORK/$name-build.log)"; status=1
     else
-        echo "PASS  $name"
+        run_session "$name" "$elf" "$ROOT/ci/gdb/session.gdb" yes EMBEDDED_EXPECTED -R $xlen || status=1
+    fi
+
+    name=rv$xlen-gdb-linux
+    elf=$WORK/$name.elf
+    if ! "${PREFIX}gcc" -g -march=rv${xlen}i_zicsr -mabi=$abi -mcmodel=medany -nostdlib -nostartfiles \
+            -T"$ROOT/ci/loader/link.ld" "$ROOT/ci/gdb/mmu.S" -o "$elf" > "$WORK/$name-build.log" 2>&1; then
+        echo "FAIL  $name (build error, see $WORK/$name-build.log)"; status=1
+    else
+        run_session "$name" "$elf" "$ROOT/ci/gdb/mmu.gdb" no LINUX_EXPECTED -P linux -R $xlen || status=1
     fi
 done
 exit $status

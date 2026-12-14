@@ -249,7 +249,9 @@ make
 
 -O file: also write the generated device tree to a file (`dtc -I dtb -O dts file` shows it)
 
--D Enter in Debug mode, simulator starts gdb server (Beta)
+-D Enter in Debug mode, simulator starts gdb server on port 1234 (Beta)
+
+-g port: as -D, on this TCP port
 
 -R 32 or 64 to choose 32-bit or 64-bit architecture
 
@@ -306,22 +308,34 @@ There is a Helper_functions.c file with defiitions of all missing functions need
 The definition of the function **_write()** allows developer to use printf() as usual and the stdout will be redirected to the Trace perihperal.
 
 ## Debug
-With `-D` the simulator starts a GDB server on TCP port 1234 and waits for GDB before running
-the first instruction. Connect with any RISC-V GDB, for example the xPack `riscv-none-elf-gdb`:
+With `-D` the simulator starts a GDB server on TCP port 1234 (`-g <port>` for another port) and
+waits for GDB before running the first instruction. Connect with any RISC-V GDB, for example the
+xPack `riscv-none-elf-gdb`:
 
 ```
 riscv-none-elf-gdb program.elf
 (gdb) target remote :1234
 ```
 
-Supported: breakpoints, continue (Ctrl-C stops it), step, the x0-x31 and pc registers (read and
-write), CSRs by number (`maint packet p<65 + CSR number, in hex>`), main memory (read and write) and
-kill. Watchpoints are not supported. RV32 and RV64 are tested in CI by `ci/run-gdb-tests.sh`.
+Supported:
+* breakpoints, continue (Ctrl-C stops it), step and kill;
+* watchpoints (`watch`, `rwatch`, `awatch`) on loads and stores;
+* the x0-x31 and pc registers, and the CSRs by name (`info registers mstatus`, `p $satp`), read
+  and write: the server sends GDB a target description with the CSRs of the configuration;
+* memory, read and write, at the addresses the program sees: with the linux profile and paging
+  on, the MMU translates them in the current privilege mode (without the permission checks).
+  The main memory and the device registers (UART, CLINT, PLIC, legacy timer) answer; reading a
+  device register has no side effects (the UART receive buffer and the PLIC claim are not
+  consumed). Device registers are read-only from GDB for now: GDB runs before the simulation
+  starts (#98).
+
+RV32 and RV64, embedded and linux profiles, are tested in CI by `ci/run-gdb-tests.sh`.
 
 The simulation ends when GDB detaches, kills the program or disconnects. SystemC time does not
-advance while GDB controls the CPU: timers and interrupts do not work in a debug session.
+advance while GDB controls the CPU: timers and interrupts do not work in a debug session (#98).
 
-An Eclipse "C/C++ Remote Application" debug configuration also works (TCP, port 1234):
+An Eclipse "C/C++ Remote Application" debug configuration (TCP, port 1234) should also work; it
+has not been checked with the current server.
 
 ![Debug configuration](doc/DebugConfiguration.png)
 

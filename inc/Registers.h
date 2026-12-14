@@ -295,6 +295,19 @@ namespace riscv_tlm {
         }
 
         /**
+         * @brief Register access for the debugger: not counted in the performance statistics
+         */
+        T peekValue(unsigned int reg_num) const {
+            return reg_num < 32 ? register_bank[reg_num] : 0;
+        }
+
+        void pokeValue(unsigned int reg_num, T value) {
+            if ((reg_num != 0) && (reg_num < 32)) {
+                register_bank[reg_num] = value;
+            }
+        }
+
+        /**
          * Returns PC value
          * @return PC value
          */
@@ -430,6 +443,22 @@ namespace riscv_tlm {
             if (write && ((csr >> 10) & 0x3) == 0x3) {
                 return false;
             }
+            if (csr == CSR_SATP && mode == PrivilegeMode::Supervisor && (CSR.at(CSR_MSTATUS) & MSTATUS_TVM)) {
+                return false;
+            }
+            constexpr bool rv32 = sizeof(T) == 4;
+            /* Unprivileged counters: cycle, time, instret, hpmcounter3..31 (and the high halves on RV32) */
+            if ((csr >= 0xC00 && csr <= 0xC1F) || (rv32 && csr >= 0xC80 && csr <= 0xC9F)) {
+                return counterEnabled(csr & 0x1F);
+            }
+            return csrImplemented(csr);
+        }
+
+        /**
+         * @brief The CSR exists in this configuration (RV32/RV64, profile), whatever the
+         *        current privilege mode
+         */
+        bool csrImplemented(int csr) const {
             constexpr bool rv32 = sizeof(T) == 4;
             switch (csr) {
                 /* Machine mode */
@@ -460,10 +489,6 @@ namespace riscv_tlm {
                     return hasSupervisor();
                 /* Supervisor mode */
                 case CSR_SATP:
-                    if (mode == PrivilegeMode::Supervisor && (CSR.at(CSR_MSTATUS) & MSTATUS_TVM)) {
-                        return false;
-                    }
-                    return hasSupervisor();
                 case CSR_SSTATUS:
                 case CSR_SIE:
                 case CSR_STVEC:
@@ -494,7 +519,7 @@ namespace riscv_tlm {
             }
             /* Unprivileged counters: cycle, time, instret, hpmcounter3..31 (and the high halves on RV32) */
             if ((csr >= 0xC00 && csr <= 0xC1F) || (rv32 && csr >= 0xC80 && csr <= 0xC9F)) {
-                return counterEnabled(csr & 0x1F);
+                return true;
             }
             return false;
         }

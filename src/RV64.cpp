@@ -165,6 +165,9 @@ namespace riscv_tlm {
                     }
                 }
             }
+        } catch (const WatchpointHit &) {
+            /* A debugger watchpoint: the instruction has not run, GDB takes over */
+            return false;
         } catch (const MemoryTrap &memory_trap) {
             /* Page fault: the instruction has no effect */
             register_bank->enterTrap(static_cast<BaseType>(memory_trap.cause), false,

@@ -9,7 +9,9 @@
 #ifndef INC_MEMORYINTERFACE_H_
 #define INC_MEMORYINTERFACE_H_
 
+#include <algorithm>
 #include <cstdint>
+#include <vector>
 #include "systemc"
 
 #include "tlm.h"
@@ -44,6 +46,69 @@ namespace riscv_tlm {
     };
 
     /**
+     * @brief A data access hit a debugger watchpoint
+     *
+     * Thrown by the memory path before the access is made, and caught by the CPU: the
+     * instruction has no effect and the PC does not move, as GDB expects on RISC-V
+     * (the watchpoint triggers before the instruction executes).
+     */
+    struct WatchpointHit {
+    };
+
+    /**
+     * @brief Debugger watchpoints on data accesses (virtual addresses)
+     */
+    class Watchpoints {
+    public:
+        enum class Kind {
+            Write,
+            Read,
+            Access
+        };
+
+        void insert(std::uint64_t addr, std::uint64_t len, Kind kind) {
+            list.push_back({addr, len, kind});
+        }
+
+        void remove(std::uint64_t addr, std::uint64_t len, Kind kind) {
+            list.erase(std::remove_if(list.begin(), list.end(), [&](const Watch &w) {
+                return w.addr == addr && w.len == len && w.kind == kind;
+            }), list.end());
+        }
+
+        [[nodiscard]] bool empty() const { return list.empty(); }
+
+        /**
+         * @brief Check one access; on a hit, record it and throw WatchpointHit
+         */
+        void check(std::uint64_t addr, int size, bool read, bool write) {
+            for (const auto &w : list) {
+                bool overlap = addr < w.addr + w.len && w.addr < addr + static_cast<std::uint64_t>(size);
+                bool kind = w.kind == Kind::Access || (w.kind == Kind::Read && read)
+                            || (w.kind == Kind::Write && write);
+                if (overlap && kind) {
+                    hit = true;
+                    hit_addr = std::max(addr, w.addr);
+                    hit_kind = w.kind;
+                    throw WatchpointHit{};
+                }
+            }
+        }
+
+        bool hit = false;
+        std::uint64_t hit_addr = 0;
+        Kind hit_kind = Kind::Write;
+
+    private:
+        struct Watch {
+            std::uint64_t addr;
+            std::uint64_t len;
+            Kind kind;
+        };
+        std::vector<Watch> list;
+    };
+
+    /**
      * @brief Virtual-to-physical address translation (the MMU)
      */
     class AddressTranslator {
@@ -61,6 +126,16 @@ namespace riscv_tlm {
          * @brief Forget cached translations (SFENCE.VMA)
          */
         virtual void flush() = 0;
+
+        /**
+         * @brief Translation for the debugger: a data access in the current mode, without
+         *        permission checks, page faults, TLB fill or A/D updates
+         * @return false if the address is not mapped
+         */
+        virtual bool debugTranslate(std::uint64_t vaddr, std::uint64_t &paddr) {
+            paddr = vaddr;
+            return true;
+        }
     };
 
     class MemoryInterface {
@@ -81,6 +156,9 @@ namespace riscv_tlm {
             if (translator != nullptr) {
                 physical = translator->translate(addr, type);
             }
+            if (watchpoints != nullptr) [[unlikely]] {
+                watchpoints->check(addr, size, true, type == AccessType::Store);
+            }
             return readBus(physical, size, addr, type == AccessType::Store ? STORE_ACCESS_FAULT : LOAD_ACCESS_FAULT);
         }
 
@@ -91,6 +169,9 @@ namespace riscv_tlm {
             std::uint64_t physical = addr;
             if (translator != nullptr) {
                 physical = translator->translate(addr, AccessType::Store);
+            }
+            if (watchpoints != nullptr) [[unlikely]] {
+                watchpoints->check(addr, size, false, true);
             }
             writeBus(physical, data, size, addr);
         }
@@ -117,6 +198,16 @@ namespace riscv_tlm {
         void setTranslator(AddressTranslator *mmu) { translator = mmu; }
 
         /**
+         * @brief The MMU, or nullptr without one
+         */
+        [[nodiscard]] AddressTranslator *getTranslator() const { return translator; }
+
+        /**
+         * @brief Debugger watchpoints (nullptr: none, the default)
+         */
+        void setWatchpoints(Watchpoints *watch) { watchpoints = watch; }
+
+        /**
          * @brief Temporal decoupling: the CPU's quantum keeper, synchronised before every
          * access that is not to RAM, so that a device sees the access at the CPU's local time
          * (nullptr: no decoupling)
@@ -134,6 +225,7 @@ namespace riscv_tlm {
 
     private:
         AddressTranslator *translator = nullptr;
+        Watchpoints *watchpoints = nullptr;
         tlm_utils::tlm_quantumkeeper *quantum_keeper = nullptr;
 
         /* One payload for every bus access: building one per access costs more than the access */

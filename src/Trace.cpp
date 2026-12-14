@@ -97,6 +97,7 @@ namespace riscv_tlm::peripherals {
             sc_module(name), socket("socket") {
 
         socket.register_b_transport(this, &Trace::b_transport);
+        socket.register_transport_dbg(this, &Trace::transport_dbg);
 
         /* Without a display (e.g. in CI) there is no xterm: write to stdout */
         if (console || std::getenv("DISPLAY") == nullptr) {
@@ -121,5 +122,17 @@ namespace riscv_tlm::peripherals {
         (void) a;
 
         trans.set_response_status(tlm::TLM_OK_RESPONSE);
+    }
+
+    /* Debug access: reads as zero; a write prints its bytes */
+    unsigned int Trace::transport_dbg(tlm::tlm_generic_payload &trans) {
+        unsigned int len = trans.get_data_length();
+        if (trans.get_command() == tlm::TLM_READ_COMMAND) {
+            std::memset(trans.get_data_ptr(), 0, len);
+        } else {
+            ssize_t a = write(out_fd, trans.get_data_ptr(), len);
+            (void) a;
+        }
+        return len;
     }
 }

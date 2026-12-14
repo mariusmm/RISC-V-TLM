@@ -83,8 +83,10 @@ namespace riscv_tlm::peripherals {
         struct termios saved_terminal {};
 
         void b_transport(tlm::tlm_generic_payload &trans, sc_core::sc_time &delay);
+        unsigned int transport_dbg(tlm::tlm_generic_payload &trans);
 
-        std::uint8_t readRegister(unsigned int offset);
+        /* peek: a debugger read, without side effects (RBR pop, THRE interrupt clear) */
+        std::uint8_t readRegister(unsigned int offset, bool peek = false);
 
         void writeRegister(unsigned int offset, std::uint8_t value);
 

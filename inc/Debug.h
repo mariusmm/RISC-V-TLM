@@ -18,8 +18,9 @@
 
 #include "tlm.h"
 
+#include "BusCtrl.h"
 #include "CPU.h"
-#include "Memory.h"
+#include "MemoryInterface.h"
 
 namespace riscv_tlm {
 
@@ -29,14 +30,16 @@ namespace riscv_tlm {
      * Waits for GDB on a TCP port and serves it until GDB detaches, kills the program or closes
      * the connection; then the simulation ends (the CPU only runs under GDB control).
      * Registers follow the GDB RISC-V numbering: x0-x31 (0-31), pc (32), f0-f31 (33-64,
-     * unavailable) and CSRs (65 + CSR number). Memory accesses go to the main memory.
+     * unavailable) and CSRs (65 + CSR number); a target description names them. Memory
+     * accesses use virtual addresses, translated by the MMU in the current mode, and reach the
+     * main memory and the devices through the bus. Watchpoints check the data accesses.
      */
     class Debug : sc_core::sc_module {
     public:
         static constexpr unsigned DEFAULT_PORT = 1234;
 
-        Debug(riscv_tlm::CPURV32 *cpu, Memory *mem, unsigned port = DEFAULT_PORT);
-        Debug(riscv_tlm::CPURV64 *cpu, Memory *mem, unsigned port = DEFAULT_PORT);
+        Debug(riscv_tlm::CPURV32 *cpu, BusCtrl *bus, unsigned port = DEFAULT_PORT);
+        Debug(riscv_tlm::CPURV64 *cpu, BusCtrl *bus, unsigned port = DEFAULT_PORT);
 
         ~Debug() override;
 
@@ -58,16 +61,25 @@ namespace riscv_tlm {
         template<typename T>
         std::string resume(CPU *cpu, Registers<T> *regs, bool step);
 
+        template<typename T>
+        static std::string target_description(const Registers<T> *regs);
+
+        unsigned access_memory(std::uint64_t addr, unsigned char *data, unsigned len, bool write);
         std::string read_memory(const std::string &args);
         std::string write_memory(const std::string &args);
         std::string breakpoint(const std::string &packet);
+        std::string read_features(const std::string &packet) const;
+        std::string stop_reply(const char *signal);
 
         int listen_sock = -1;
         int conn = -1;
         bool connection_closed = false;
         std::string inbuf;
-        Memory *dbg_mem;
+        BusCtrl *dbg_bus;
+        MemoryInterface *mem_intf;
         std::unordered_set<std::uint64_t> breakpoints;
+        Watchpoints watchpoints;
+        std::string target_xml;
     };
 }
 

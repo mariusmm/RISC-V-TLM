@@ -33,6 +33,7 @@
 
 std::string filename;
 bool debug_session = false;
+unsigned gdb_port = riscv_tlm::Debug::DEFAULT_PORT;
 bool mem_dump = false;
 std::uint64_t dump_addr_st = 0;
 std::uint64_t dump_addr_end = 0;
@@ -195,9 +196,9 @@ public:
 
 		if (debug_session) {
             if (cpu_type == riscv_tlm::RV32) {
-                riscv_tlm::Debug Debug(dynamic_cast<riscv_tlm::CPURV32*>(cpu), MainMemory);
+                riscv_tlm::Debug Debug(dynamic_cast<riscv_tlm::CPURV32*>(cpu), Bus, gdb_port);
             } else {
-                riscv_tlm::Debug Debug(dynamic_cast<riscv_tlm::CPURV64*>(cpu), MainMemory);
+                riscv_tlm::Debug Debug(dynamic_cast<riscv_tlm::CPURV64*>(cpu), Bus, gdb_port);
             }
 		}
 	}
@@ -288,11 +289,22 @@ void process_arguments(int argc, char *argv[]) {
 	debug_session = false;
     cpu_type_opt = riscv_tlm::RV32;
 
-	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:Q:P:m:b:l:s:d:A:i:O:?")) != -1) {
+	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:Q:P:m:b:l:s:d:A:i:O:g:?")) != -1) {
 		switch (c) {
 		case 'D':
 			debug_session = true;
 			break;
+		case 'g': {
+			char *end = nullptr;
+			unsigned long port = std::strtoul(optarg, &end, 10);
+			if (end == optarg || *end != '\0' || port == 0 || port > 65535) {
+				std::cerr << "Invalid GDB port: " << optarg << std::endl;
+				exit(EXIT_FAILURE);
+			}
+			gdb_port = static_cast<unsigned>(port);
+			debug_session = true;
+			break;
+		}
         case 'T':
             mem_dump = true;
             break;
@@ -417,7 +429,8 @@ void process_arguments(int argc, char *argv[]) {
 					<< "  -A <text>       generated device tree: kernel command line (default \"console=ttyS0 earlycon=sbi\")\n"
 					<< "  -i <file>       generated device tree: load this initrd below the device tree\n"
 					<< "  -O <file>       generated device tree: also write it to this file\n"
-					<< "  -D              start a GDB debug session\n"
+					<< "  -D              start a GDB debug session (port 1234)\n"
+					<< "  -g <port>       start a GDB debug session on this TCP port\n"
 					<< "  -L <level>      log level (0..3) to newlog.txt\n"
 					<< "  -R <32|64>      CPU type (default 32)\n"
 					<< "  -m <MiB>        main memory size (default 16 embedded, 128 linux)\n"

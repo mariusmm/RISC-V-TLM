@@ -48,6 +48,8 @@ namespace riscv_tlm::peripherals {
     private:
 
         // TLM-2 blocking transport method
+        unsigned int transport_dbg(tlm::tlm_generic_payload &trans);
+
         virtual void b_transport(tlm::tlm_generic_payload &trans,
                                  sc_core::sc_time &delay);
 

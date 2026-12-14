@@ -62,6 +62,7 @@ namespace riscv_tlm::peripherals {
          */
         virtual void b_transport(tlm::tlm_generic_payload &trans,
                                  sc_core::sc_time &delay);
+        unsigned int transport_dbg(tlm::tlm_generic_payload &trans);
 
     private:
         /**
