@@ -4,7 +4,8 @@
 # Written by ../make-configs.py, with sail.json for the Sail reference model: edit that script.
 #
 # Privileged specification 1.11: no menvcfg, senvcfg, mconfigptr, mseccfg or mcountinhibit.
-# Not declared: F/D (#45); misaligned accesses trap (no Zicclsm); PMP registers exist but do
+# F and D are optional in the simulator: the tests run with them (-F fd in sim-args).
+# Not declared: misaligned accesses trap (no Zicclsm); PMP registers exist but do
 # not check accesses (NUM_PMP_ENTRIES 0); hpmcounter3..31 read zero.
 # The page table walker sets A and D itself: Svadu behaviour, which UDB defines only from
 # Sm 1.12 (Svadu is on in sail.json).
@@ -21,12 +22,16 @@ implemented_extensions:
   - { name: A, version: "= 2.1.0" }
   - { name: Zaamo, version: "= 1.0.0" }
   - { name: Zalrsc, version: "= 1.0.0" }
+  - { name: F, version: "= 2.2.0" }
+  - { name: D, version: "= 2.2.0" }
   - { name: C, version: "= 2.0" }
   - { name: Zca, version: "= 1.0.0" }
+  - { name: Zcd, version: "= 1.0.0" }
   - { name: Zicsr, version: "= 2.0" }
   - { name: Zifencei, version: "= 2.0.0" }
   - { name: Zicntr, version: "= 2.0" }
   - { name: Zihpm, version: "= 2.0.0" }
+  - { name: Zcf, version: "= 1.0.0" }
   - { name: U, version: "= 1.0.0" }
   - { name: S, version: "= 1.11.0" }
   - { name: Sm, version: "= 1.11.0" }
@@ -43,6 +48,10 @@ params:
   MUTABLE_MISA_A: false
   MUTABLE_MISA_M: false
   MUTABLE_MISA_C: false
+  MUTABLE_MISA_F: false
+  MUTABLE_MISA_D: false
+  HW_MSTATUS_FS_DIRTY_UPDATE: precise
+  MSTATUS_FS_LEGAL_VALUES: [0, 1, 2, 3]
   TIME_CSR_IMPLEMENTED: true
   MEI_INTR_IMPL: true
   MSI_INTR_IMPL: true
@@ -116,7 +125,6 @@ params:
   STVEC_BASE_ALIGNMENT_VECTORED: 4
   SATP_MODE_BARE: true
   TRAP_ON_ECALL_FROM_S: true
-  MSTATUS_FS_LEGAL_VALUES: [0]
   MSTATUS_VS_LEGAL_VALUES: [0]
   MEDELEG_DELEGATABLE: [true, true, true, true, true, true, true, true, true, true, false, false, true, true, false, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
   MIDELEG_DELEGATABLE: [false, true, false, false, false, true, false, false, false, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]

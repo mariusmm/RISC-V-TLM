@@ -26,11 +26,18 @@ namespace riscv_tlm {
 #define MISA_A_EXTENSION (1 << 0)
 #define MISA_B_EXTENSION (1 << 1)
 #define MISA_C_EXTENSION (1 << 2)
+#define MISA_D_EXTENSION (1 << 3)
+#define MISA_F_EXTENSION (1 << 5)
 #define MISA_I_BASE (1 << 8)
 #define MISA_M_EXTENSION (1 << 12)
 /* misa.MXL: 1 = 32-bit (bits 31:30), 2 = 64-bit (bits 63:62) */
 #define MISA_MXL (1 << 30)
 #define MISA_MXL_64 (2ULL << 62)
+
+/* Floating-point CSRs (F extension) */
+#define CSR_FFLAGS (0x001)
+#define CSR_FRM (0x002)
+#define CSR_FCSR (0x003)
 
 #define CSR_MVENDORID (0xF11)
 #define CSR_MARCHID (0xF12)
@@ -97,7 +104,11 @@ namespace riscv_tlm {
 #define MSTATUS_MPIE (1 << 7)
 #define MSTATUS_SPP (1 << 8)
 #define MSTATUS_MPP (1 << 11)
-#define MSTATUS_FS  (1 << 13)
+/* mstatus.FS (bits 14:13): floating-point state Off (0), Initial (1), Clean (2), Dirty (3) */
+#define MSTATUS_FS_SHIFT 13
+#define MSTATUS_FS_MASK (0x3 << MSTATUS_FS_SHIFT)
+#define MSTATUS_FS_INITIAL (0x1 << MSTATUS_FS_SHIFT)
+#define MSTATUS_FS_DIRTY (0x3 << MSTATUS_FS_SHIFT)
 
 #define USTATUS_UIE (1 << 0)
 #define USTATUS_UPIE (1 << 4)
@@ -105,7 +116,7 @@ namespace riscv_tlm {
 #define SSTATUS_SIE (1 << 1)
 #define SSTATUS_SPIE (1 << 5)
 #define SSTATUS_SPP (1 << 8)
-#define MSTATUS_XS    (1 << 15)
+#define MSTATUS_XS_MASK (0x3 << 15)
 #define MSTATUS_MPRV (1 << 17)
 #define MSTATUS_SUM (1 << 18)
 #define MSTATUS_MXR (1 << 19)
@@ -159,6 +170,18 @@ namespace riscv_tlm {
     enum class Profile {
         Embedded,
         Linux
+    };
+
+/**
+ * @brief Floating-point extensions of the simulated hart (optional, -F)
+ *
+ * None: no FPU (the default). F: single precision, FLEN = 32. D: single and double
+ * precision (D needs F), FLEN = 64.
+ */
+    enum class FpExtension {
+        None,
+        F,
+        D
     };
 
 /* 1 ns tick in CYCLE & TIME counters */
@@ -246,7 +269,8 @@ namespace riscv_tlm {
         Registers(const Registers &) = delete;
         Registers &operator=(const Registers &) = delete;
 
-        explicit Registers(Profile p = Profile::Embedded) : profile(p) {
+        explicit Registers(Profile p = Profile::Embedded, FpExtension fp = FpExtension::None)
+                : profile(p), fp_ext(fp) {
             perf = Performance::getInstance();
 
             initCSR();
@@ -255,6 +279,17 @@ namespace riscv_tlm {
             }
             if (hasUser()) {
                 CSR[CSR_MISA] |= MISA_U_EXTENSION;
+            }
+            if (hasF()) {
+                CSR[CSR_MISA] |= MISA_F_EXTENSION;
+                /* embedded profile: FS starts Initial, so a bare-metal program can use the FPU
+                   without enabling it. linux profile: Off, the firmware and the kernel manage it */
+                if (!hasSupervisor()) {
+                    CSR[CSR_MSTATUS] |= MSTATUS_FS_INITIAL;
+                }
+            }
+            if (hasD()) {
+                CSR[CSR_MISA] |= MISA_D_EXTENSION;
             }
             setCSR(CSR_MSTATUS, CSR[CSR_MSTATUS]);   /* apply the WARL fields */
 
@@ -420,6 +455,15 @@ namespace riscv_tlm {
                 case CSR_SIP:
                     ret_value = (CSR[CSR_MIP] | hw_pending | hw_level) & CSR[CSR_MIDELEG];
                     break;
+                case CSR_FFLAGS:
+                    ret_value = fcsr & FCSR_FLAGS_MASK;
+                    break;
+                case CSR_FRM:
+                    ret_value = fcsr >> FCSR_FRM_SHIFT;
+                    break;
+                case CSR_FCSR:
+                    ret_value = fcsr;
+                    break;
                     [[likely]] default:
                     ret_value = CSR[csr];
                     break;
@@ -445,6 +489,10 @@ namespace riscv_tlm {
             }
             if (csr == CSR_SATP && mode == PrivilegeMode::Supervisor && (CSR.at(CSR_MSTATUS) & MSTATUS_TVM)) {
                 return false;
+            }
+            /* The floating-point CSRs, like the FP instructions, are illegal while mstatus.FS is Off */
+            if (csr >= CSR_FFLAGS && csr <= CSR_FCSR) {
+                return fpEnabled();
             }
             constexpr bool rv32 = sizeof(T) == 4;
             /* Unprivileged counters: cycle, time, instret, hpmcounter3..31 (and the high halves on RV32) */
@@ -499,6 +547,10 @@ namespace riscv_tlm {
                 case CSR_STVAL:
                 case CSR_SIP:
                     return hasSupervisor();
+                case CSR_FFLAGS:
+                case CSR_FRM:
+                case CSR_FCSR:
+                    return hasF();
                 default:
                     break;
             }
@@ -553,7 +605,7 @@ namespace riscv_tlm {
                     CSR[csr] = legalizeMstatus(value);
                     break;
                 case CSR_SSTATUS: {
-                    T mask = SSTATUS_WRITE_MASK;
+                    T mask = SSTATUS_WRITE_MASK | (hasF() ? static_cast<T>(MSTATUS_FS_MASK) : 0);
                     CSR[CSR_MSTATUS] = legalizeMstatus((CSR[CSR_MSTATUS] & ~mask) | (value & mask));
                     break;
                 }
@@ -613,6 +665,19 @@ namespace riscv_tlm {
                     CSR[CSR_MIP] = (CSR[CSR_MIP] & ~mask) | (value & mask);
                     break;
                 }
+                /* Floating-point CSRs: a write makes the FP state dirty */
+                case CSR_FFLAGS:
+                    fcsr = (fcsr & ~FCSR_FLAGS_MASK) | (static_cast<std::uint32_t>(value) & FCSR_FLAGS_MASK);
+                    setFpDirty();
+                    break;
+                case CSR_FRM:
+                    fcsr = (fcsr & FCSR_FLAGS_MASK) | ((static_cast<std::uint32_t>(value) & 0x7) << FCSR_FRM_SHIFT);
+                    setFpDirty();
+                    break;
+                case CSR_FCSR:
+                    fcsr = static_cast<std::uint32_t>(value) & 0xFF;
+                    setFpDirty();
+                    break;
                 case CSR_MEPC:
                 case CSR_SEPC:
                     /* With the C extension only bit 0 is always zero */
@@ -668,6 +733,82 @@ namespace riscv_tlm {
          */
         PrivilegeMode lowestMode() const {
             return hasUser() ? PrivilegeMode::User : PrivilegeMode::Machine;
+        }
+
+        /* Floating point (F and D extensions) */
+        bool hasF() const { return fp_ext != FpExtension::None; }
+        bool hasD() const { return fp_ext == FpExtension::D; }
+        FpExtension getFpExtension() const { return fp_ext; }
+
+        /**
+         * @brief An FP instruction or FP CSR access can run: F is implemented and mstatus.FS is not Off
+         */
+        bool fpEnabled() const { return hasF() && (*csr_mstatus & MSTATUS_FS_MASK) != 0; }
+
+        /**
+         * @brief The FP state changed: mstatus.FS = Dirty, and SD = 1
+         */
+        void setFpDirty() {
+            *csr_mstatus |= static_cast<T>(MSTATUS_FS_DIRTY) | (static_cast<T>(1) << (sizeof(T) * 8 - 1));
+        }
+
+        /**
+         * @brief f register as stored: FLEN bits (with D, a single-precision value is NaN-boxed)
+         */
+        std::uint64_t getFRaw(unsigned int reg_num) const { return fregs[reg_num & 0x1F]; }
+
+        /**
+         * @brief Write a double-precision value (or the raw FLEN bits) to an f register
+         */
+        void setFRaw(unsigned int reg_num, std::uint64_t value) {
+            fregs[reg_num & 0x1F] = hasD() ? value : (value | 0xFFFFFFFF00000000ULL);
+            setFpDirty();
+        }
+
+        /**
+         * @brief Single-precision operand: with D, a value that is not NaN-boxed (upper 32 bits
+         * not all ones) reads as the canonical NaN
+         */
+        std::uint32_t getF32(unsigned int reg_num) const {
+            std::uint64_t value = fregs[reg_num & 0x1F];
+            if (hasD() && (value >> 32) != 0xFFFFFFFFULL) {
+                return 0x7FC00000;
+            }
+            return static_cast<std::uint32_t>(value);
+        }
+
+        /**
+         * @brief Write a single-precision result, NaN-boxed
+         */
+        void setF32(unsigned int reg_num, std::uint32_t value) {
+            fregs[reg_num & 0x1F] = 0xFFFFFFFF00000000ULL | value;
+            setFpDirty();
+        }
+
+        /**
+         * @brief Rounding mode in fcsr.frm
+         */
+        unsigned int getFrm() const { return fcsr >> FCSR_FRM_SHIFT; }
+
+        /**
+         * @brief Accrue IEEE exception flags (NV DZ OF UF NX) in fcsr.fflags
+         */
+        void accrueFpFlags(unsigned int flags) {
+            if (flags != 0) {
+                fcsr |= flags & FCSR_FLAGS_MASK;
+                setFpDirty();
+            }
+        }
+
+        /**
+         * @brief f register access for the debugger: no change to mstatus.FS
+         */
+        std::uint64_t peekFReg(unsigned int reg_num) const {
+            return hasD() ? fregs[reg_num & 0x1F] : (fregs[reg_num & 0x1F] & 0xFFFFFFFFULL);
+        }
+
+        void pokeFReg(unsigned int reg_num, std::uint64_t value) {
+            fregs[reg_num & 0x1F] = hasD() ? value : (value | 0xFFFFFFFF00000000ULL);
         }
 
         /**
@@ -826,7 +967,13 @@ namespace riscv_tlm {
         }
 
     private:
+        static constexpr std::uint32_t FCSR_FLAGS_MASK = 0x1F;
+        static constexpr int FCSR_FRM_SHIFT = 5;
+
         Profile profile;
+        FpExtension fp_ext;
+        std::array<std::uint64_t, 32> fregs = {{0}};   /* f0-f31 */
+        std::uint32_t fcsr = 0;                        /* frm (7:5) and fflags (4:0) */
         PrivilegeMode mode = PrivilegeMode::Machine;
         T hw_pending = 0;   /* latched device interrupt lines (mip M-level bits) */
         T hw_level = 0;     /* level device interrupt lines */
@@ -846,7 +993,7 @@ namespace riscv_tlm {
          * @brief Bits of mstatus visible in sstatus
          */
         T sstatusReadMask() const {
-            T mask = MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP | MSTATUS_FS | MSTATUS_XS
+            T mask = MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP | MSTATUS_FS_MASK | MSTATUS_XS_MASK
                      | MSTATUS_SUM | MSTATUS_MXR;
             if constexpr (sizeof(T) == 8) {
                 mask |= static_cast<T>(0x3) << 32;   /* UXL */
@@ -888,9 +1035,12 @@ namespace riscv_tlm {
                 value |= static_cast<T>(MSTATUS_MPP_MASK);
             }
             /* Only the fields of the implemented modes are writable. Everything else reads zero:
-               the WPRI bits, UIE/UPIE (no N extension), FS/VS/XS and SD (no F, V or other state),
-               and the endianness bits (little-endian only) */
+               the WPRI bits, UIE/UPIE (no N extension), FS without F, VS/XS (no V or other state),
+               and the endianness bits (little-endian only). SD summarises FS */
             T writable = static_cast<T>(MSTATUS_MIE | MSTATUS_MPIE | MSTATUS_MPP_MASK);
+            if (hasF()) {
+                writable |= static_cast<T>(MSTATUS_FS_MASK);
+            }
             if (hasUser()) {
                 writable |= static_cast<T>(MSTATUS_MPRV | MSTATUS_TW);
             }
@@ -907,6 +1057,9 @@ namespace riscv_tlm {
                 if (hasSupervisor()) {
                     value |= static_cast<T>(2) << 34;
                 }
+            }
+            if ((value & MSTATUS_FS_MASK) == MSTATUS_FS_DIRTY) {
+                value |= static_cast<T>(1) << (sizeof(T) * 8 - 1);
             }
             return value;
         }

@@ -1,1 +1,1 @@
--P linux -R 64
+-P linux -R 64 -F fd

@@ -13,10 +13,10 @@
 namespace riscv_tlm {
 
     CPURV64::CPURV64(sc_core::sc_module_name const &name, BaseType PC, bool debug, Profile profile,
-                     std::uint64_t ram_end) :
+                     std::uint64_t ram_end, FpExtension fp) :
             CPU(name, debug), INSTR(0) {
 
-        register_bank = new Registers<BaseType>(profile);
+        register_bank = new Registers<BaseType>(profile, fp);
         mem_intf = new MemoryInterface();
         if (decoupled) {
             mem_intf->setQuantumKeeper(m_qk);
@@ -33,6 +33,7 @@ namespace riscv_tlm {
         c_inst = new C_extension<BaseType>(0, register_bank, mem_intf);
         m_inst = new M_extension<BaseType>(0, register_bank, mem_intf);
         a_inst = new A_extension<BaseType>(0, register_bank, mem_intf);
+        fp_inst = new FP_extension<BaseType>(0, register_bank, mem_intf);
 
         /* Virtual memory only with S-mode (linux profile) */
         if (profile == Profile::Linux) {
@@ -71,6 +72,8 @@ namespace riscv_tlm {
         delete a_inst;
             a_inst = nullptr;
         }
+        delete fp_inst;
+        fp_inst = nullptr;
         delete mmu;
         mmu = nullptr;
         // m_qk is handled by base class destructor
@@ -155,11 +158,23 @@ namespace riscv_tlm {
                                     register_bank->incPC();
                                 }
                             } else {
-                                if (register_bank->stopsOnTrap()) {
-                                    std::cout << "Extension not implemented yet" << std::endl;
-                                    inst.dump();
+                                fp_inst->setInstr(INSTR);
+                                auto fp_deco = fp_inst->decode();
+                                if (fp_deco != OP_FP_ERROR) {
+                                    if (fp_inst->exec_instruction(inst, fp_deco)) {
+                                        register_bank->incPC();
+                                    }
+                                } else {
+                                    if (register_bank->stopsOnTrap()) {
+                                        if (!register_bank->hasF() && isFpOpcode(INSTR)) {
+                                            std::cout << "Floating-point instruction: enable the FPU with -F f or -F fd" << std::endl;
+                                        } else {
+                                            std::cout << "Extension not implemented yet" << std::endl;
+                                        }
+                                        inst.dump();
+                                    }
+                                    base_inst->NOP();
                                 }
-                                base_inst->NOP();
                             }
                         }
                     }

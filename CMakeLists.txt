@@ -67,7 +67,42 @@ if (NOT Boost_FOUND)
     endif ()
     find_package(Boost REQUIRED)
 endif ()
+# Berkeley SoftFloat 3 (BSD licence): IEEE 754 arithmetic for the F and D extensions, with the
+# RISC-V specialisation (canonical NaN, conversion results). Downloaded at a pinned commit; for an
+# offline build pass -DFETCHCONTENT_SOURCE_DIR_SOFTFLOAT=<path to a copy of that commit>
+include(FetchContent)
+if (POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)   # extracted files get the extraction time
+endif ()
+FetchContent_Declare(softfloat
+    URL https://github.com/ucb-bar/berkeley-softfloat-3/archive/7ba7965422693f5f45b41378481f25916673d3b1.tar.gz
+    URL_HASH SHA256=dafd66b2e6089206e7a90266701fdf90c4eab1b2776b203eae6b1d5dd58460b0)
+# SoftFloat has no CMakeLists.txt: this only downloads it and sets softfloat_SOURCE_DIR
+FetchContent_MakeAvailable(softfloat)
+# The source files are the ones SoftFloat's own Makefile builds for a 64-bit host
+file(READ ${softfloat_SOURCE_DIR}/build/Linux-x86_64-GCC/Makefile _SOFTFLOAT_MAKEFILE)
+string(REGEX MATCHALL "[A-Za-z0-9_]+\\$\\(OBJ\\)" _SOFTFLOAT_OBJS "${_SOFTFLOAT_MAKEFILE}")
+list(REMOVE_DUPLICATES _SOFTFLOAT_OBJS)
+set(SOFTFLOAT_SRC "")
+foreach (_obj ${_SOFTFLOAT_OBJS})
+    string(REPLACE "$(OBJ)" "" _name ${_obj})
+    if (EXISTS ${softfloat_SOURCE_DIR}/source/RISCV/${_name}.c)
+        list(APPEND SOFTFLOAT_SRC ${softfloat_SOURCE_DIR}/source/RISCV/${_name}.c)
+    else ()
+        list(APPEND SOFTFLOAT_SRC ${softfloat_SOURCE_DIR}/source/${_name}.c)
+    endif ()
+endforeach ()
+add_library(softfloat STATIC ${SOFTFLOAT_SRC})
+target_include_directories(softfloat PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cmake/softfloat
+                           ${softfloat_SOURCE_DIR}/source/RISCV)
+target_include_directories(softfloat SYSTEM PUBLIC ${softfloat_SOURCE_DIR}/source/include)
+target_compile_definitions(softfloat PRIVATE SOFTFLOAT_ROUND_ODD INLINE_LEVEL=5 SOFTFLOAT_FAST_DIV32TO16
+                           SOFTFLOAT_FAST_DIV64TO32 SOFTFLOAT_FAST_INT64)
+# Third-party code: no warnings (the project's warning flags would fail a -Werror build)
+target_compile_options(softfloat PRIVATE -w)
+
 add_executable(RISCV_TLM ${SRC} )
+target_link_libraries(RISCV_TLM softfloat)
 target_link_libraries(RISCV_TLM SystemC::systemc)
 target_link_libraries(RISCV_TLM spdlog::spdlog)
 target_link_libraries(RISCV_TLM Boost::boost)

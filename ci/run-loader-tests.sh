@@ -77,5 +77,18 @@ for xlen in 32 64; do
             echo "PASS  rv$xlen-dtc"
         fi
     fi
+
+    # With the FPU (-F fd) the ISA string and the extension list name F and D. fdtget reads the
+    # properties from the blob, whatever the dtc version prints.
+    dtb=$WORK/rv$xlen-fd.dtb
+    rm -f "$dtb"
+    check "rv$xlen-dtb-fd" "$WORK/rv$xlen-dtb-fd.log" -R $xlen -F fd -f "$elf" -O "$dtb"
+    isa=$(fdtget -t s "$dtb" /cpus/cpu@0 riscv,isa 2>&1)
+    extensions=$(fdtget -t s "$dtb" /cpus/cpu@0 riscv,isa-extensions 2>&1)
+    if [ "$isa" = "rv${xlen}imafdc_zicsr_zifencei" ] && [ "$extensions" = "i m a f d c zicsr zifencei" ]; then
+        echo "PASS  rv$xlen-dtc-fd"
+    else
+        echo "FAIL  rv$xlen-dtc-fd (riscv,isa: '$isa', riscv,isa-extensions: '$extensions')"; status=1
+    fi
 done
 exit $status

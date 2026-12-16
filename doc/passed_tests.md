@@ -1,8 +1,8 @@
 # Test results
 
 CI runs these tests on every pull request (`.github/workflows/ci.yml`). The tables give the results of `master` with
-the `WFI` change (#44), from a local run of every suite with GCC, Clang and ASan + UBSan builds. The three builds give
-the same results.
+the F and D extensions (#45), from a local run of every suite with GCC, Clang and ASan + UBSan builds. The three builds
+give the same results. The FP suites run with `-F fd` (F and D); `uf` also passes with `-F f` (F only).
 
 The test suites are pinned in the workflow file:
 - riscv-tests: `61d7d4863db26c864aeeb84c8381b614b762085e`;
@@ -17,8 +17,9 @@ The test suites are pinned in the workflow file:
 
 | Suite | RV32 pass | RV32 known failures | RV64 pass | RV64 known failures |
 | --- | --- | --- | --- | --- |
-| riscv-tests (`ui um ua uc mi` + local tests) | 87 | 2 | 115 | 2 |
-| ACT4 (no interrupt tests, see below) | 145 | 2 | 180 | 2 |
+| riscv-tests (`ui um ua uc mi uf ud` + local tests) | 108 | 2 | 138 | 2 |
+| riscv-tests `uf` with `-F f` | 11 | 0 | 11 | 0 |
+| ACT4 (with F and D; no interrupt tests, see below) | 342 | 2 | 387 | 2 |
 
 Example programs: 6 of 6 (`trace`, `trace2`, `trace3`, `malloc_test`, `dhrystone`, `freertos`). FreeRTOS runs at
 about 7 million instructions per second.
@@ -27,21 +28,26 @@ about 7 million instructions per second.
 
 | Suite | RV32 pass | RV32 known failures | RV64 pass | RV64 known failures |
 | --- | --- | --- | --- | --- |
-| riscv-tests (`ui um ua uc mi si` + `v` variants of `ui um ua uc` + local tests) | 154 | 3 | 209 | 3 |
-| ACT4 | 250 | 2 | 289 | 2 |
+| riscv-tests (`ui um ua uc mi si uf ud` + `v` variants of `ui um ua uc uf ud` + local tests) | 196 | 3 | 255 | 3 |
+| riscv-tests `uf` with `-F f` | 11 | 0 | 11 | 0 |
+| ACT4 (with F and D) | 449 | 2 | 498 | 2 |
 
 Other tests:
-- loader and device tree: 10 of 10;
+- loader and device tree: 14 of 14;
 - UART: 4 of 4;
-- Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes;
-- Linux user space (RV64, nightly): the Buildroot user space boots to `login:` in about 30 s, and the login test passes.
+- GDB server: 6 of 6 sessions, including the FP registers;
+- Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes; with `-F fd`
+  the kernel uses the FPU and the `fpu` test (D registers in user space, kept across a context switch) passes;
+- Linux user space (RV64, nightly): the Buildroot `rv64gc` (hard float) user space boots to `login:` with `-F fd`, and
+  the login test passes.
 
 ### ACT4 (architectural certification tests)
 
 The current riscv-arch-test framework (ACT4, branch `act4`, commit pinned in `.github/workflows/ci.yml`) generates
 self-checking tests for each configuration in `ci/act4`, with the results expected by the Sail reference model
-(release 0.17.1). A configuration describes the simulator: privileged specification 1.11, RV32/RV64 IMAC, Zicsr,
-Zifencei, Zicntr, Zihpm, and in the `linux` profile S, U and Sv32/Sv39. `ci/act4/make-configs.py` writes the UDB and
+(release 0.17.1). A configuration describes the simulator: privileged specification 1.11, RV32/RV64 IMAFDC (Zcd, and
+Zcf on RV32), Zicsr, Zifencei, Zicntr, Zihpm, and in the `linux` profile S, U and Sv32/Sv39. The simulator runs them
+with `-F fd`. `ci/act4/make-configs.py` writes the UDB and
 Sail files of the four configurations.
 
 The `embedded` configurations declare no interrupts: the legacy timer (mtime in ns at `0x40004000`) is not a CLINT, so
@@ -58,7 +64,8 @@ another toolchain, and `PROFILE=linux` for the `linux` profile.
 # riscv-tests
 git clone https://github.com/riscv-software-src/riscv-tests.git && git -C riscv-tests submodule update --init env
 ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64
-PROFILE=linux VM_SUITES="ui um ua uc" ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 ui um ua uc mi si
+PROFILE=linux VM_SUITES="ui um ua uc uf ud" ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 ui um ua uc mi si uf ud
+FP=f ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 uf   # the F suite on a hart without D
 
 # ACT4: needs sail_riscv_sim on PATH and the framework in an activated venv (see ci/run-act4.sh)
 git clone https://github.com/riscv-non-isa/riscv-arch-test.git act4

@@ -13,7 +13,7 @@ The simulator has two profiles, selected with `-P`:
 | | `embedded` (default) | `linux` |
 | --- | --- | --- |
 | Use | bare-metal programs, RTOS (FreeRTOS), tests | OpenSBI and Linux |
-| ISA | RV32IMAC / RV64IMAC + Zicsr + Zifencei | the same |
+| ISA | RV32IMAC / RV64IMAC + Zicsr + Zifencei; F and D optional (`-F f`, `-F fd`) | the same |
 | Privilege modes | M only | M, S, U |
 | Address translation | none | Sv32 (RV32), Sv39 (RV64) |
 | Main memory | 16 MiB at 0x00000000 | 128 MiB at 0x80000000 |
@@ -21,9 +21,10 @@ The simulator has two profiles, selected with `-P`:
 | End of simulation | `ECALL`, an access at or above 0x90000000, `tohost`, or (without a trap handler) `EBREAK` | power off (test device), `tohost` |
 | `time` CSR | nanoseconds | 10 MHz (the CLINT `mtime`) |
 
-`misa` reports `I`, `M`, `A` and `C`, plus `S` and `U` in the `linux` profile. `MXL` is 1 on RV32 and 2 on RV64.
-The `linux` profile generates a device tree that describes this platform. The ISA string is
-`rv64imac_zicsr_zifencei` or `rv32imac_zicsr_zifencei`.
+`misa` reports `I`, `M`, `A` and `C`, plus `S` and `U` in the `linux` profile, and `F` (and `D`) with `-F`. `MXL` is 1
+on RV32 and 2 on RV64. The `linux` profile generates a device tree that describes this platform. The ISA string is
+`rv64imac_zicsr_zifencei` or `rv32imac_zicsr_zifencei`, with `f` or `fd` after `a` when the FPU is enabled
+(`rv64imafdc_zicsr_zifencei`).
 
 ---
 
@@ -34,11 +35,12 @@ The `linux` profile generates a device tree that describes this platform. The IS
 | RV32I / RV64I | Implemented. `FENCE` is a no-op (one hart, in-order memory). |
 | M | Implemented, including the division corner cases (by zero, `INT_MIN / -1`, `DIVW`/`REMW` overflow). |
 | A | Implemented: `LR`/`SC` and the AMOs, 32-bit and 64-bit (`.D` on RV64). `aq`/`rl` are accepted (one hart). Misaligned AMOs raise an address-misaligned exception. |
-| C | Implemented (integer part). The floating-point forms (`C.FLD`, `C.FSD`, ...) are illegal instructions. |
+| C | Implemented. The floating-point loads and stores need the FPU: `C.FLD`, `C.FSD`, `C.FLDSP`, `C.FSDSP` (Zcd) with D, and on RV32 `C.FLW`, `C.FSW`, `C.FLWSP`, `C.FSWSP` (Zcf) with F; otherwise they are illegal instructions. |
 | Zicsr | Implemented. `CSRRS`/`CSRRC` with `rs1 = x0` (or a zero immediate) do not write the CSR. On `mip`/`sip`, the set and clear forms modify only the software-writable bits. |
 | Zifencei | Implemented (`FENCE.I` is a no-op: there is no instruction cache). |
 | Zicntr | `cycle`, `time`, `instret` (and the `h` halves on RV32). `mcycle` counts one cycle per instruction and `minstret` the instructions that retire; both are writable. `time` is nanoseconds (embedded) or the CLINT `mtime` (linux), which is writable. |
-| F, D, Q, V, B, K, ... | Not implemented. The source files for F exist (`F_extension`) but are not used. |
+| F, D | Implemented, optional (`-F f`: F, FLEN = 32; `-F fd`: F and D, FLEN = 64). IEEE 754 arithmetic with [Berkeley SoftFloat 3](https://github.com/ucb-bar/berkeley-softfloat-3) (RISC-V specialisation): the five rounding modes (static and dynamic; a reserved mode is an illegal instruction), the five exception flags in `fflags`, the canonical NaN, the RISC-V results of out-of-range and NaN conversions, `FMIN`/`FMAX` as in version 2.2 (minimumNumber/maximumNumber), and NaN-boxing of single-precision values with D. FP loads and stores follow the integer ones: a misaligned address raises an address-misaligned exception. |
+| Q, Zfh, Zfa, V, B, K, ... | Not implemented. |
 
 ---
 
@@ -54,8 +56,12 @@ The `linux` profile generates a device tree that describes this platform. The IS
   written by software, and `SEIP` too, ORed with the PLIC line.
 - `WFI`: stops fetching until an interrupt is pending and enabled in `mie`, whatever the global enable bits are. With
   `mie = 0` it is a no-op. In the `linux` profile the idle time runs at the host's pace.
-- `mstatus.TW`, `TVM` and `TSR` are implemented, and so are `MPRV`, `SUM` and `MXR`. `FS`/`XS` are read-only zero
-  (no F).
+- `mstatus.TW`, `TVM` and `TSR` are implemented, and so are `MPRV`, `SUM` and `MXR`. `XS` is read-only zero.
+- `mstatus.FS` (and `sstatus.FS`): read-only zero without the FPU. With `-F` it has the four states; an FP instruction
+  or an access to `fflags`, `frm` or `fcsr` is illegal while it is Off. Writing an f register or `fcsr`, or an FP
+  instruction that sets an exception flag (even one already set), makes it Dirty, and `SD` shows it. It starts as
+  Initial in the `embedded` profile, so bare-metal programs can use the FPU at once, and Off in the `linux` profile,
+  where the firmware and the kernel manage it.
 - `URET` is an illegal instruction: the N extension was removed from the specification.
 - `ECALL` raises the environment call from the current mode. In the `embedded` profile it also prints the register
   state.
@@ -107,7 +113,6 @@ and CI fails if one of them starts to pass without being removed from the list.
 | Interrupt priority with `mideleg`: the M-level and the delegated interrupt are taken in a different order than in the reference run. The tests depend on interrupt timing (Sail itself fails the final ELF); not investigated further (#84) | `linux` | ACT4 `Interrupts_Sm_priority_mideleg_S`, `_U` |
 | `mie.MTIE` is writable (the legacy timer interrupt exists), but the ACT4 configuration cannot declare a timer interrupt without a CLINT `mtime` | `embedded` | ACT4 `Sm_mcsr_access`, `Sm_mcsr_walk-01` |
 | PMP checks are not modelled | both | (no failing test) |
-| No F/D: Linux user space must be built for `rv64imac`/`lp64` (soft float) | `linux` | (no failing test) |
 
 In the `embedded` profile, a program that has not installed a trap handler (`mtvec` = 0) stops at an `EBREAK` or an
 unknown instruction, as bare-metal programs and debuggers expect. Once `mtvec` is set, and always in the `linux`
@@ -122,11 +127,11 @@ current results.
 
 | Suite | What it checks |
 | --- | --- |
-| riscv-tests (`ci/run-riscv-tests.sh`) | `ui`, `um`, `ua`, `uc`, `mi` on RV32 and RV64, in both profiles. In the `linux` profile also `si` and the virtual-memory (`v`) variants. |
+| riscv-tests (`ci/run-riscv-tests.sh`) | `ui`, `um`, `ua`, `uc`, `mi`, `uf`, `ud` on RV32 and RV64, in both profiles (the FP suites with `-F fd`, and `uf` also with `-F f`). In the `linux` profile also `si` and the virtual-memory (`v`) variants. |
 | Local tests (`ci/riscv-tests/local/`) | privilege modes, delegation, CSR access, MMU, access faults, CLINT (and `WFI`), PLIC, UART, the `mip` read-modify-write |
-| ACT4 (`ci/run-act4.sh`) | the architectural certification tests of riscv-arch-test (`act4` branch) for both profiles, RV32 and RV64, checked against the Sail reference model |
+| ACT4 (`ci/run-act4.sh`) | the architectural certification tests of riscv-arch-test (`act4` branch) for both profiles, RV32 and RV64, with F and D (`-F fd`), checked against the Sail reference model |
 | Loader and UART tests | ELF and raw loading, boot registers, the generated device tree (checked with `dtc`), UART echo with and without interrupts |
 | Example programs (`ci/run-smoke-tests.sh`) | the programs in `tests/`, including FreeRTOS and Dhrystone |
-| Linux (`ci/linux/`) | OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off. Commands are typed at the `/init` shell, and `sleep 2` takes 2 s of simulated time. |
-| Linux user space (nightly) | A Buildroot user space (busybox, glibc) boots to `login:`. `root` logs in, runs commands, and `poweroff` ends the simulation. |
+| Linux (`ci/linux/`) | OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off. Commands are typed at the `/init` shell, and `sleep 2` takes 2 s of simulated time. The same kernel boots with `-F fd`, and the `/init` `fpu` command uses the D registers in user space. |
+| Linux user space (nightly) | A Buildroot `rv64gc` (hard float) user space (busybox, glibc) boots to `login:` with `-F fd`. `root` logs in, runs commands (including double-precision arithmetic in `awk`), and `poweroff` ends the simulation. |
 | Sanitizers | the suites above on an ASan + UBSan build |
