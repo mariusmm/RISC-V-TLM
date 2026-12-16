@@ -45,6 +45,8 @@ std::uint64_t max_time_ns = 0;
 std::uint64_t quantum_ns = 1000;
 bool sim_timed_out = false;
 riscv_tlm::Profile profile_opt = riscv_tlm::Profile::Embedded;
+/* Floating-point extensions (-F): none (default), F, or F and D */
+riscv_tlm::FpExtension fp_opt = riscv_tlm::FpExtension::None;
 /* Main memory; 0 = the profile default (embedded: 16 MiB at 0, linux: 128 MiB at 0x80000000) */
 std::uint64_t ram_base_opt = 0;
 bool ram_base_set = false;
@@ -93,6 +95,8 @@ public:
 	void loadDeviceTree(std::uint64_t ram_base, std::uint64_t ram_size, unsigned int xlen) {
 		riscv_tlm::DeviceTreeConfig config;
 		config.xlen = xlen;
+		config.has_f = fp_opt != riscv_tlm::FpExtension::None;
+		config.has_d = fp_opt == riscv_tlm::FpExtension::D;
 		config.ram_base = ram_base;
 		config.ram_size = ram_size;
 		config.bootargs = bootargs_opt;
@@ -159,9 +163,10 @@ public:
 
         if (cpu_type == riscv_tlm::RV32) {
             cpu = new riscv_tlm::CPURV32("cpu", static_cast<std::uint32_t>(start_PC), debug_session, profile_opt,
-                                         ram_base + ram_size);
+                                         ram_base + ram_size, fp_opt);
         } else {
-            cpu = new riscv_tlm::CPURV64("cpu", start_PC, debug_session, profile_opt, ram_base + ram_size);
+            cpu = new riscv_tlm::CPURV64("cpu", start_PC, debug_session, profile_opt, ram_base + ram_size,
+                                         fp_opt);
         }
         if (dtb_set) {
             cpu->setBootArguments(0, dtb_address_opt);
@@ -289,7 +294,7 @@ void process_arguments(int argc, char *argv[]) {
 	debug_session = false;
     cpu_type_opt = riscv_tlm::RV32;
 
-	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:Q:P:m:b:l:s:d:A:i:O:g:?")) != -1) {
+	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:Q:P:F:m:b:l:s:d:A:i:O:g:?")) != -1) {
 		switch (c) {
 		case 'D':
 			debug_session = true;
@@ -367,6 +372,19 @@ void process_arguments(int argc, char *argv[]) {
                 exit(EXIT_FAILURE);
             }
             break;
+        case 'F':
+            if (strcmp(optarg, "none") == 0) {
+                fp_opt = riscv_tlm::FpExtension::None;
+            } else if (strcmp(optarg, "f") == 0 || strcmp(optarg, "F") == 0) {
+                fp_opt = riscv_tlm::FpExtension::F;
+            } else if (strcmp(optarg, "d") == 0 || strcmp(optarg, "D") == 0
+                       || strcmp(optarg, "fd") == 0 || strcmp(optarg, "FD") == 0) {
+                fp_opt = riscv_tlm::FpExtension::D;
+            } else {
+                std::cerr << "Unknown floating-point option '" << optarg << "' (use none, f or fd)" << std::endl;
+                exit(EXIT_FAILURE);
+            }
+            break;
         case 'M':
             max_time_ns = std::strtoull(optarg, nullptr, 10);
             break;
@@ -437,6 +455,7 @@ void process_arguments(int argc, char *argv[]) {
 					<< "  -b <hex>        main memory base address (default 0 embedded, 80000000 linux)\n"
 					<< "  -P <profile>    embedded (default): M-mode only, for bare metal and RTOS\n"
 					<< "                  linux: M, S and U modes, for operating systems\n"
+					<< "  -F <fp>         floating point: none (default), f (F extension) or fd (F and D)\n"
 					<< "  -T              dump the signature region at the end\n"
 					<< "  -B <hex>/-E <hex> signature region start/end\n"
 					<< "  -c              console mode: Trace to stdout, no prompt at the end\n"

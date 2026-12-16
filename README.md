@@ -4,7 +4,8 @@
 
 
 This is another RISC-V ISA simulator, this is coded in SystemC + TLM-2.
-It supports RV32IMAC and RV64IMAC Instruction set (with Zicsr, Zifencei and Zicntr), in two profiles:
+It supports RV32IMAC and RV64IMAC Instruction set (with Zicsr, Zifencei and Zicntr), and optionally the F and D
+floating-point extensions (`-F f` or `-F fd`: RV32GC/RV64GC), in two profiles:
 * `embedded` (default): M-mode only, for bare-metal programs and RTOSes such as FreeRTOS;
 * `linux`: M/S/U modes, Sv32/Sv39 virtual memory, CLINT, PLIC and an NS16550A UART. OpenSBI and Linux boot on it, up to
   a Buildroot (busybox) login prompt. See [Linux](#linux).
@@ -67,6 +68,9 @@ Brief description of the modules:
   * C_extension: Decodes & Executes Compressed instructions (C extension)
   * M_extension: Decodes & Executes Multiplication and Division instructions (M extension)
   * A_extension: Decodes & Executes Atomic instructions (A extension)
+  * FP_extension (`F_extension.h`): Decodes & Executes single and double precision floating point (F and D
+    extensions), with [Berkeley SoftFloat 3](https://github.com/ucb-bar/berkeley-softfloat-3) for IEEE 754 rounding
+    and exception flags. Optional: `-F`
 * MMU: Sv32 (RV32) and Sv39 (RV64) address translation, `linux` profile
 * Simulator: Top-level entity that builds & starts the simulation
 * BusCtrl: Address decoder; also the test device (power off and reboot) of the `linux` profile
@@ -127,6 +131,8 @@ An access to any other address raises an access fault (instruction 1, load 5, st
 ## TODO
 Done:
 - [x] RV32IMAC and RV64IMAC, with Zicsr and Zifencei
+- [x] F and D extensions (single and double precision floating point), optional (`-F`), in both profiles: RV32GC and
+  RV64GC, a hard-float (`rv64gc`/`lp64d`) Linux user space ([#45](https://github.com/mariusmm/RISC-V-TLM/issues/45))
 - [x] CSRs as XLEN-wide registers, with access checks (privilege, read-only, counter enables)
 - [x] Privilege modes M, S and U, trap delegation, S-mode CSRs (`linux` profile)
 - [x] Virtual memory: Sv32 and Sv39
@@ -147,8 +153,7 @@ Done:
 - [x] SystemC 3 (3.0.3)
 
 To do:
-- [ ] F and D extensions (single and double precision floating point): needed for standard `rv64gc` Linux user space
-  ([#45](https://github.com/mariusmm/RISC-V-TLM/issues/45))
+- [ ] Zfh, Zfa and the other floating-point extensions
 - [ ] Linux on RV32 (the model supports Sv32; no RV32 kernel and user space in the scripts yet)
 - [ ] PMP checks (the registers exist; the checks are not modelled)
 - [ ] Misaligned loads and stores in hardware or emulated (today they trap, which the specification allows)
@@ -181,6 +186,10 @@ ci/run-smoke-tests.sh build/RISCV_TLM
 ```
 Without `SYSTEMC_HOME`, CMake also finds a SystemC build in `systemc-<version>/build` inside the source tree.
 `device-tree-compiler` is only needed by the loader tests.
+
+CMake downloads [Berkeley SoftFloat 3](https://github.com/ucb-bar/berkeley-softfloat-3) (BSD licence, a pinned
+commit, checked with its SHA-256) and builds it with the simulator: the F and D extensions use it. Without network
+access, give CMake a copy of that commit: `-DFETCHCONTENT_SOURCE_DIR_SOFTFLOAT=<path>`.
 
 The older, manual way (spdlog from the git submodule):
 ```sh
@@ -255,6 +264,11 @@ make
 
 -R 32 or 64 to choose 32-bit or 64-bit architecture
 
+-F fp: floating point, with either profile: `none` (default, no FPU), `f` (F extension, single precision) or `fd`
+(F and D, single and double precision: RV32GC/RV64GC). `misa` and the generated device tree list the extensions. With
+the `embedded` profile `mstatus.FS` starts as Initial, so a bare-metal program can use the FPU at once; with the `linux`
+profile it starts Off, and the firmware and the kernel enable it. Without the FPU an FP instruction is illegal
+
 -m MiB: main memory size (default 16 with the embedded profile, 128 with the linux profile)
 
 -b address (hex): main memory base address (default 0 with the embedded profile, 80000000 with the linux profile)
@@ -307,6 +321,14 @@ There is a Helper_functions.c file with defiitions of all missing functions need
 **_lseek_r()**, **_isatty_r()**, **_write()**). All of them are defined empty except **_write()** that is written to use the Trace perihperal. 
 The definition of the function **_write()** allows developer to use printf() as usual and the stdout will be redirected to the Trace perihperal.
 
+Programs that use floating point in hardware are built with a hard-float ABI and run with `-F`:
+```sh
+riscv-none-elf-gcc -O2 -march=rv32imafdc -mabi=ilp32d --specs=nosys.specs prog.c -o prog.elf -lm
+build/RISCV_TLM -c -F fd -f prog.elf
+riscv-none-elf-gcc -O2 -march=rv64imafc -mabi=lp64f --specs=nosys.specs prog.c -o prog.elf -lm   # F only
+build/RISCV_TLM -c -R 64 -F f -f prog.elf
+```
+
 ## Debug
 With `-D` the simulator starts a GDB server on TCP port 1234 (`-g <port>` for another port) and
 waits for GDB before running the first instruction. Connect with any RISC-V GDB, for example the
@@ -322,6 +344,7 @@ Supported:
 * watchpoints (`watch`, `rwatch`, `awatch`) on loads and stores;
 * the x0-x31 and pc registers, and the CSRs by name (`info registers mstatus`, `p $satp`), read
   and write: the server sends GDB a target description with the CSRs of the configuration;
+* with `-F`, the floating-point registers (`p $fa0`, `set $ft0 = 1.5`) and `fflags`, `frm`, `fcsr`;
 * memory, read and write, at the addresses the program sees: with the linux profile and paging
   on, the MMU translates them in the current privilege mode (without the permission checks).
   The main memory and the device registers (UART, CLINT, PLIC, legacy timer) answer; reading a
@@ -368,8 +391,8 @@ Every pull request runs `.github/workflows/ci.yml`:
 | Job | What it checks |
 | --- | --- |
 | Build | GCC and Clang, warnings are errors |
-| riscv-tests | RV32 and RV64 `ui`, `um`, `ua`, `uc`, `mi`, with both profiles; with the linux profile also `si` and the user tests with virtual memory on (`v` environment) (`ci/run-riscv-tests.sh`) |
-| ACT4 | the architectural certification tests of the current riscv-arch-test framework, with Sail as reference model, for both profiles, RV32 and RV64 (`ci/run-act4.sh`, configurations in `ci/act4`; results in `doc/passed_tests.md`). The generated tests are cached; they are generated again, in a few minutes, only when the ACT4 commit, the Sail release, the toolchain or a configuration changes |
+| riscv-tests | RV32 and RV64 `ui`, `um`, `ua`, `uc`, `mi`, `uf`, `ud` (the FP suites with `-F fd`, and `uf` also with `-F f`), with both profiles; with the linux profile also `si` and the user tests with virtual memory on (`v` environment) (`ci/run-riscv-tests.sh`) |
+| ACT4 | the architectural certification tests of the current riscv-arch-test framework, with Sail as reference model, for both profiles, RV32 and RV64, with F and D (`-F fd`) (`ci/run-act4.sh`, configurations in `ci/act4`; results in `doc/passed_tests.md`). The generated tests are cached; they are generated again, in a few minutes, only when the ACT4 commit, the Sail release, the toolchain or a configuration changes |
 | Example programs | the programs in `tests/` build, run and print the expected output (`ci/run-smoke-tests.sh`) |
 | Sanitizers | riscv-tests, the loader and UART tests, and ACT4 (embedded RV32, linux RV64, from the cached tests) on an ASan + UBSan build |
 | Linux boot | OpenSBI and Linux boot to `/init`, which powers off; then commands are typed at its shell (`ci/linux/`) |
@@ -416,22 +439,24 @@ FreeRTOS can run in this simulator!
 In the `tests/FreeRTOS/` directory there are the port files (port.c, portmacro.h, portasm.S) and main file (freertos_test.c) ported to this RISC-V model.
 
 ### Linux
-With the `linux` profile the simulator boots OpenSBI and Linux (RV64, `rv64imac`, Sv39, no FPU). `ci/linux/build.sh` builds:
+With the `linux` profile the simulator boots OpenSBI and Linux (RV64, Sv39), with or without the FPU (`-F fd`). `ci/linux/build.sh` builds:
 * OpenSBI `fw_jump` (`PLATFORM=generic`), loaded at 0x80000000;
-* Linux (`tinyconfig` plus `ci/linux/kernel.config`), loaded at 0x80200000, with a built-in initramfs;
-* a small `/init` (`ci/linux/init.c`, built with the kernel's nolibc, so no C library is needed). It prints `/proc/cpuinfo` and
-  `/proc/interrupts`, then powers off or, with `tlm.shell` on the kernel command line, runs a small shell on the console.
+* Linux (`tinyconfig` plus `ci/linux/kernel.config`), loaded at 0x80200000, with a built-in initramfs. It has FPU support,
+  which it uses only when the device tree lists F and D, so the same kernel runs with and without `-F fd`;
+* a small `/init` (`ci/linux/init.c`, built with the kernel's nolibc for `rv64imac`, so no C library is needed). It prints
+  `/proc/cpuinfo` and `/proc/interrupts`, then powers off or, with `tlm.shell` on the kernel command line, runs a small shell
+  on the console. Its `fpu` command uses the D registers (run with `-F fd`).
 
 It needs only the `riscv64-linux-gnu-` toolchain (for OpenSBI, the kernel and `/init`), `flex`, `bison` and `bc`; on Debian or
 Ubuntu: `sudo apt install gcc-riscv64-linux-gnu flex bison bc`. The device tree is generated by the simulator.
 ```sh
 ci/linux/build.sh build/linux                  # downloads and builds OpenSBI 1.8.1 and Linux 6.12 (about a minute on 12 cores)
-ci/linux/run.sh build/RISCV_TLM build/linux    # interactive: type commands, "poweroff" to end
+ci/linux/run.sh build/RISCV_TLM build/linux    # interactive (with -F fd): type commands, "poweroff" to end
 ci/linux/boot-test.sh build/RISCV_TLM build/linux   # what CI runs
 ```
 The same as a command line:
 ```sh
-build/RISCV_TLM -P linux -R 64 -s 80000000 -l build/linux/fw_jump.bin@80000000 -l build/linux/Image@80200000 \
+build/RISCV_TLM -P linux -R 64 -F fd -s 80000000 -l build/linux/fw_jump.bin@80000000 -l build/linux/Image@80200000 \
     -A "console=ttyS0 earlycon=sbi tlm.shell"
 ```
 The boot to `/init` takes about a second. When Linux powers off (through SBI and the `syscon-poweroff` test device at
@@ -443,8 +468,8 @@ second. Busy code still runs as fast as the simulator can. At the end, the simul
 `instr/sec` figure counts only the time the CPU was running, so it does not drop when the shell is left waiting.
 
 #### Buildroot user space (login prompt)
-With `ROOTFS=buildroot`, `build.sh` also builds a Buildroot 2026.02 user space (busybox, glibc, `rv64imac`/`lp64` soft
-float; `ci/linux/buildroot.config`) and builds it into the kernel, with the options in `ci/linux/kernel-rootfs.config`. The
+With `ROOTFS=buildroot`, `build.sh` also builds a Buildroot 2026.02 user space (busybox, glibc, `rv64gc`/`lp64d` hard
+float, so it needs `-F fd`; `ci/linux/buildroot.config`) and builds it into the kernel, with the options in `ci/linux/kernel-rootfs.config`. The
 first build takes 30 to 60 minutes, because Buildroot builds its own toolchain. It also needs
 `sudo apt install build-essential patch cpio unzip rsync file wget python3`.
 ```sh

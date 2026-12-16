@@ -77,5 +77,18 @@ for xlen in 32 64; do
             echo "PASS  rv$xlen-dtc"
         fi
     fi
+
+    # With the FPU (-F fd) the ISA string and the extension list name F and D
+    dtb=$WORK/rv$xlen-fd.dtb
+    rm -f "$dtb"
+    check "rv$xlen-dtb-fd" "$WORK/rv$xlen-dtb-fd.log" -R $xlen -F fd -f "$elf" -O "$dtb"
+    if ! dtc -I dtb -O dts -o "$WORK/rv$xlen-fd.dts" "$dtb" > "$WORK/rv$xlen-fd-dtc.log" 2>&1; then
+        echo "FAIL  rv$xlen-dtc-fd (dtc error, see $WORK/rv$xlen-fd-dtc.log)"; status=1
+    elif ! grep -qF "rv${xlen}imafdc_zicsr_zifencei" "$WORK/rv$xlen-fd.dts" \
+            || ! grep -qF '"i", "m", "a", "f", "d", "c"' "$WORK/rv$xlen-fd.dts"; then
+        echo "FAIL  rv$xlen-dtc-fd (no F and D in the ISA, see $WORK/rv$xlen-fd.dts)"; status=1
+    else
+        echo "PASS  rv$xlen-dtc-fd"
+    fi
 done
 exit $status

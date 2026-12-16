@@ -25,8 +25,9 @@ CONFIGS = {
     "riscv-tlm-embedded-rv32": ("config/qemu/qemu-rv32-m/sail.json", 32, False),
 }
 
-# Extensions with a "supported" flag in sail.json that the simulator implements (besides M, A, S, U)
-SAIL_SUPPORTED = {"Zicntr", "Zicsr", "Zifencei", "Zihpm", "Zmmul", "Zaamo", "Zalrsc", "Zca"}
+# Extensions with a "supported" flag in sail.json that the simulator implements (besides M, A, S, U).
+# F and D are optional in the simulator (-F fd, see sim-args); the tests run with them
+SAIL_SUPPORTED = {"Zicntr", "Zicsr", "Zifencei", "Zihpm", "Zmmul", "Zaamo", "Zalrsc", "Zca", "F", "D", "Zcd"}
 
 # embedded profile memory map (inc/BusCtrl.h): RAM at 0, Trace at 0x40000000, timer at 0x40004000
 EMBEDDED_RAM = (0x0, 0x1000000)
@@ -105,7 +106,7 @@ def sail(cfg, xlen, linux):
                                 "software_check", "hardware_error", "reserved_exceptions")
     base["reserved_behavior"]["illegal_privilege"] = "IllegalPriv_Ignore"
     base["reserved_behavior"]["xtvec_mode"] = "Xtvec_Ignore"
-    base["mstatus"]["fs_legal_states"] = "ExtContext_Off"
+    base["mstatus"]["fs_legal_states"] = "ExtContext_FourState"   # Off, Initial, Clean, Dirty
     base["mstatus"]["vs_legal_states"] = "ExtContext_Off"
 
     mem = cfg["memory"]
@@ -139,6 +140,10 @@ def sail(cfg, xlen, linux):
             value["supported"] = name in SAIL_SUPPORTED
         if isinstance(value, dict) and "mutable_misa" in value:
             value["mutable_misa"] = False
+    # A floating-point instruction that sets an exception flag makes FS Dirty, even when the flag
+    # was already set (inc/Registers.h accrueFpFlags)
+    ext["F"]["fflags_dirty_policy"] = "Fflags_Dirty_Flag"
+    ext["Zcf"]["supported"] = xlen == 32       # C.FLW, C.FSW, C.FLWSP, C.FSWSP: RV32 only
     ext["M"]["supported"] = True
     ext["A"]["supported"] = True
     ext["V"]["support_level"] = "Disabled"
@@ -164,8 +169,12 @@ def udb(name, xlen, linux):
     profile = "linux profile (-P linux)" if linux else "embedded profile (default)"
     ext = ["I, version: \"= 2.1\"", "M, version: \"= 2.0\"", "Zmmul, version: \"= 1.0.0\"",
            "A, version: \"= 2.1.0\"", "Zaamo, version: \"= 1.0.0\"", "Zalrsc, version: \"= 1.0.0\"",
-           "C, version: \"= 2.0\"", "Zca, version: \"= 1.0.0\"", "Zicsr, version: \"= 2.0\"",
+           "F, version: \"= 2.2.0\"", "D, version: \"= 2.2.0\"",
+           "C, version: \"= 2.0\"", "Zca, version: \"= 1.0.0\"", "Zcd, version: \"= 1.0.0\"",
+           "Zicsr, version: \"= 2.0\"",
            "Zifencei, version: \"= 2.0.0\"", "Zicntr, version: \"= 2.0\"", "Zihpm, version: \"= 2.0.0\""]
+    if xlen == 32:
+        ext += ["Zcf, version: \"= 1.0.0\""]
     if linux:
         ext += ["U, version: \"= 1.0.0\"", "S, version: \"= 1.11.0\""]
     ext += ["Sm, version: \"= 1.11.0\""]
@@ -182,6 +191,10 @@ def udb(name, xlen, linux):
         "MUTABLE_MISA_A": "false",
         "MUTABLE_MISA_M": "false",
         "MUTABLE_MISA_C": "false",
+        "MUTABLE_MISA_F": "false",
+        "MUTABLE_MISA_D": "false",
+        "HW_MSTATUS_FS_DIRTY_UPDATE": "precise",
+        "MSTATUS_FS_LEGAL_VALUES": "[0, 1, 2, 3]",
         "TIME_CSR_IMPLEMENTED": "true",
         "MEI_INTR_IMPL": str(linux).lower(),
         "MSI_INTR_IMPL": str(linux).lower(),
@@ -259,7 +272,6 @@ def udb(name, xlen, linux):
             "STVEC_BASE_ALIGNMENT_VECTORED": "4",
             "SATP_MODE_BARE": "true",
             "TRAP_ON_ECALL_FROM_S": "true",
-            "MSTATUS_FS_LEGAL_VALUES": "[0]",
             "MSTATUS_VS_LEGAL_VALUES": "[0]",
             "MEDELEG_DELEGATABLE": array([bool(0xB3FF >> i & 1) for i in range(64)]),
             "MIDELEG_DELEGATABLE": array([bool(0x222 >> i & 1) for i in range(64)]),
@@ -271,7 +283,8 @@ def udb(name, xlen, linux):
         "# Written by ../make-configs.py, with sail.json for the Sail reference model: edit that script.",
         "#",
         "# Privileged specification 1.11: no menvcfg, senvcfg, mconfigptr, mseccfg or mcountinhibit.",
-        "# Not declared: F/D (#45); misaligned accesses trap (no Zicclsm); PMP registers exist but do",
+        "# F and D are optional in the simulator: the tests run with them (-F fd in sim-args).",
+        "# Not declared: misaligned accesses trap (no Zicclsm); PMP registers exist but do",
         "# not check accesses (NUM_PMP_ENTRIES 0); hpmcounter3..31 read zero.",
     ]
     if linux:

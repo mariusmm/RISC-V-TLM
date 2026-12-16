@@ -170,9 +170,22 @@ namespace riscv_tlm {
         fdt.propertyU32("reg", 0);
         fdt.propertyString("status", "okay");
         fdt.propertyString("compatible", "riscv");
-        fdt.propertyString("riscv,isa", rv64 ? "rv64imac_zicsr_zifencei" : "rv32imac_zicsr_zifencei");
+        /* ISA string in canonical order: i m a f d c */
+        std::string isa = rv64 ? "rv64ima" : "rv32ima";
+        std::vector<std::string> extensions = {"i", "m", "a"};
+        if (config.has_f) {
+            isa += "f";
+            extensions.emplace_back("f");
+        }
+        if (config.has_d) {
+            isa += "d";
+            extensions.emplace_back("d");
+        }
+        isa += "c_zicsr_zifencei";
+        extensions.insert(extensions.end(), {"c", "zicsr", "zifencei"});
+        fdt.propertyString("riscv,isa", isa);
         fdt.propertyString("riscv,isa-base", rv64 ? "rv64i" : "rv32i");
-        fdt.propertyStrings("riscv,isa-extensions", {"i", "m", "a", "c", "zicsr", "zifencei"});
+        fdt.propertyStrings("riscv,isa-extensions", extensions);
         fdt.propertyString("mmu-type", rv64 ? "riscv,sv39" : "riscv,sv32");
         fdt.beginNode("interrupt-controller");
         fdt.propertyU32("#interrupt-cells", 1);

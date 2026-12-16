@@ -116,8 +116,14 @@ namespace riscv_tlm {
             return std::string(sizeof(T) * 2, 'x');
         }
 
+        constexpr std::uint64_t first_fpr_regnum = 33;    /* f0-f31: 33-64 */
         constexpr std::uint64_t first_csr_regnum = 65;
         constexpr std::uint64_t csr_count = 4096;
+
+        /* fflags, frm and fcsr: 32-bit registers of the FPU feature, whatever XLEN is */
+        bool is_fp_csr(std::uint64_t regnum) {
+            return regnum >= first_csr_regnum + 1 && regnum <= first_csr_regnum + 3;
+        }
     }
 
     namespace {
@@ -127,6 +133,13 @@ namespace riscv_tlm {
                 "fp", "s1", "a0", "a1", "a2", "a3", "a4", "a5",
                 "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7",
                 "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6"};
+
+        /* GDB names of the floating-point registers (org.gnu.gdb.riscv.fpu) */
+        constexpr const char *f_names[32] = {
+                "ft0", "ft1", "ft2", "ft3", "ft4", "ft5", "ft6", "ft7",
+                "fs0", "fs1", "fa0", "fa1", "fa2", "fa3", "fa4", "fa5",
+                "fa6", "fa7", "fs2", "fs3", "fs4", "fs5", "fs6", "fs7",
+                "fs8", "fs9", "fs10", "fs11", "ft8", "ft9", "ft10", "ft11"};
 
         std::string csr_name(int csr) {
             switch (csr) {
@@ -184,7 +197,8 @@ namespace riscv_tlm {
         }
     }
 
-    /* Target description: the integer registers, pc and the CSRs of this configuration */
+    /* Target description: the integer registers, pc, the FP registers (with F) and the CSRs of
+       this configuration */
     template<typename T>
     std::string Debug::target_description(const Registers<T> *regs) {
         const std::string bits = std::to_string(sizeof(T) * 8);
@@ -197,9 +211,31 @@ namespace riscv_tlm {
                    + "\" regnum=\"" + std::to_string(i) + "\"/>\n";
         }
         xml += "<reg name=\"pc\" bitsize=\"" + bits + "\" type=\"code_ptr\" regnum=\"32\"/>\n</feature>\n";
+        if (regs->hasF()) {
+            /* FLEN-bit registers: a double register shows as a union of float and double */
+            xml += "<feature name=\"org.gnu.gdb.riscv.fpu\">\n";
+            std::string type = "ieee_single";
+            std::string flen = "32";
+            if (regs->hasD()) {
+                xml += "<union id=\"riscv_double\"><field name=\"float\" type=\"ieee_single\"/>"
+                       "<field name=\"double\" type=\"ieee_double\"/></union>\n";
+                type = "riscv_double";
+                flen = "64";
+            }
+            for (unsigned i = 0; i < 32; i++) {
+                xml += std::string("<reg name=\"") + f_names[i] + "\" bitsize=\"" + flen + "\" type=\"" + type
+                       + "\" regnum=\"" + std::to_string(first_fpr_regnum + i) + "\"/>\n";
+            }
+            const char *fp_csrs[3] = {"fflags", "frm", "fcsr"};
+            for (unsigned i = 0; i < 3; i++) {
+                xml += std::string("<reg name=\"") + fp_csrs[i] + "\" bitsize=\"32\" type=\"int\" regnum=\""
+                       + std::to_string(first_csr_regnum + 1 + i) + "\"/>\n";
+            }
+            xml += "</feature>\n";
+        }
         xml += "<feature name=\"org.gnu.gdb.riscv.csr\">\n";
         for (int csr = 0; csr < static_cast<int>(csr_count); csr++) {
-            if (regs->csrImplemented(csr)) {
+            if (regs->csrImplemented(csr) && !is_fp_csr(first_csr_regnum + static_cast<std::uint64_t>(csr))) {
                 xml += "<reg name=\"" + csr_name(csr) + "\" bitsize=\"" + bits + "\" type=\"int\" regnum=\""
                        + std::to_string(first_csr_regnum + static_cast<std::uint64_t>(csr)) + "\"/>\n";
             }
@@ -553,6 +589,13 @@ namespace riscv_tlm {
                     reply = reg_to_hex<T>(regs->peekValue(static_cast<unsigned>(n)));
                 } else if (n == 32) {
                     reply = reg_to_hex<T>(regs->getPC());
+                } else if (n >= first_fpr_regnum && n < first_fpr_regnum + 32 && regs->hasF()) {
+                    auto f = static_cast<unsigned>(n - first_fpr_regnum);
+                    reply = regs->hasD() ? reg_to_hex<std::uint64_t>(regs->peekFReg(f))
+                                         : reg_to_hex<std::uint32_t>(static_cast<std::uint32_t>(regs->peekFReg(f)));
+                } else if (is_fp_csr(n) && regs->hasF()) {
+                    reply = reg_to_hex<std::uint32_t>(static_cast<std::uint32_t>(
+                            regs->getCSR(static_cast<int>(n - first_csr_regnum))));
                 } else if (n >= first_csr_regnum && n < first_csr_regnum + csr_count) {
                     reply = reg_to_hex<T>(regs->getCSR(static_cast<int>(n - first_csr_regnum)));
                 } else {
@@ -562,9 +605,32 @@ namespace riscv_tlm {
                 auto eq = packet.find('=');
                 std::uint64_t n = 0;
                 T value = 0;
-                if (eq == std::string::npos || !parse_number(packet.substr(1, eq - 1), n) ||
-                    !reg_from_hex<T>(packet.substr(eq + 1), value)) {
+                std::uint64_t f_value = 0;
+                std::uint32_t value32 = 0;
+                bool parsed = eq != std::string::npos && parse_number(packet.substr(1, eq - 1), n);
+                const bool fpr = parsed && regs->hasF() && n >= first_fpr_regnum && n < first_fpr_regnum + 32;
+                const bool fp_csr = parsed && regs->hasF() && is_fp_csr(n);
+                if (fpr) {
+                    /* FLEN bits */
+                    if (regs->hasD()) {
+                        parsed = reg_from_hex<std::uint64_t>(packet.substr(eq + 1), f_value);
+                    } else {
+                        parsed = reg_from_hex<std::uint32_t>(packet.substr(eq + 1), value32);
+                        f_value = value32;
+                    }
+                } else if (fp_csr) {
+                    parsed = reg_from_hex<std::uint32_t>(packet.substr(eq + 1), value32);
+                } else if (parsed) {
+                    parsed = reg_from_hex<T>(packet.substr(eq + 1), value);
+                }
+                if (!parsed) {
                     reply = "E01";
+                } else if (fpr) {
+                    regs->pokeFReg(static_cast<unsigned>(n - first_fpr_regnum), f_value);
+                    reply = "OK";
+                } else if (fp_csr) {
+                    regs->setCSR(static_cast<int>(n - first_csr_regnum), static_cast<T>(value32));
+                    reply = "OK";
                 } else if (n < 32) {
                     regs->pokeValue(static_cast<unsigned>(n), value);
                     reply = "OK";

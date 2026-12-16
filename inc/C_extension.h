@@ -535,6 +535,8 @@ namespace riscv_tlm {
                             return OP_C_SLLI;
                             break;
                         case C_FLDSP:
+                            return OP_C_FLDSP;
+                            break;
                         case C_LWSP:
                             return OP_C_LWSP;
                             break;
@@ -563,6 +565,7 @@ namespace riscv_tlm {
                             }
                             break;
                         case C_FDSP:
+                            return OP_C_FSDSP;
                             break;
                         case C_SWSP:
                             return OP_C_SWSP;
@@ -1217,35 +1220,59 @@ namespace riscv_tlm {
             return true;
         }
 
-        bool Exec_C_FSW_SD() const {
-            unsigned_T mem_addr;
-            unsigned int rs1, rs2;
-            std::int32_t imm;
-            std::uint64_t data;
-            std::uint32_t aux;
-
-            rs1 = get_rs1p();
-            rs2 = get_rs2p();
-            imm = get_imm_L();
-
-            mem_addr = imm + this->regs->getValue(rs1);
-            data = this->regs->getValue(rs2);
-
-            aux = data >> 32;
-            this->mem_intf->writeDataMem(mem_addr, aux, 4);
-
-            aux = data & 0x00000000FFFFFFFF;
-            this->mem_intf->writeDataMem(mem_addr+4, aux, 4);
-
-            this->perf->dataMemoryWrite();
-
-            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SD: x{:d}(0x{:x}) -> x{:d} + 0x{:x}(@0x{:x})",
-                                          sc_core::sc_time_stamp().value(), this->regs->getPC(),
-                                          rs2, data, rs1, imm, mem_addr);
+        /**
+         * @brief Compressed FP load (C.FLW, C.FLD, C.FLWSP, C.FLDSP): f[rd] = mem[x[rs1] + imm]
+         *
+         * Illegal without the extension (F for the W forms, D for the D forms) or with
+         * mstatus.FS = Off.
+         */
+        bool Exec_C_FP_Load(unsigned int rd, unsigned int rs1, std::uint32_t imm, bool dbl) {
+            if (!(dbl ? this->regs->hasD() : this->regs->hasF()) || !this->regs->fpEnabled()) {
+                return this->NOP();
+            }
+            unsigned_T mem_addr = static_cast<unsigned_T>(this->regs->getValue(rs1)) + imm;
+            const unsigned size = dbl ? 8 : 4;
+            if ((mem_addr % size) != 0) {
+                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
+            std::uint64_t data = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr, 4));
+            if (dbl) {
+                data |= static_cast<std::uint64_t>(static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr + 4, 4))) << 32;
+                this->regs->setFRaw(rd, data);
+            } else {
+                this->regs->setF32(rd, static_cast<std::uint32_t>(data));
+            }
+            this->perf->dataMemoryRead();
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.FL{}: 0x{:x} -> f{:d}(0x{:x})", sc_core::sc_time_stamp().value(),
+                            this->regs->getPC(), dbl ? "D" : "W", mem_addr, rd, data);
             return true;
         }
 
-        // Implemented RV64 C.LDSP only (FLWSP is for RV32 with F extension)
+        /**
+         * @brief Compressed FP store (C.FSW, C.FSD, C.FSWSP, C.FSDSP): mem[x[rs1] + imm] = f[rs2]
+         */
+        bool Exec_C_FP_Store(unsigned int rs2, unsigned int rs1, std::uint32_t imm, bool dbl) {
+            if (!(dbl ? this->regs->hasD() : this->regs->hasF()) || !this->regs->fpEnabled()) {
+                return this->NOP();
+            }
+            unsigned_T mem_addr = static_cast<unsigned_T>(this->regs->getValue(rs1)) + imm;
+            const unsigned size = dbl ? 8 : 4;
+            if ((mem_addr % size) != 0) {
+                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
+                return false;
+            }
+            std::uint64_t data = this->regs->getFRaw(rs2);
+            this->mem_intf->writeDataMem(mem_addr, static_cast<std::uint32_t>(data), 4);
+            if (dbl) {
+                this->mem_intf->writeDataMem(mem_addr + 4, static_cast<std::uint32_t>(data >> 32), 4);
+            }
+            this->perf->dataMemoryWrite();
+            RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.FS{}: f{:d}(0x{:x}) -> 0x{:x}", sc_core::sc_time_stamp().value(),
+                            this->regs->getPC(), dbl ? "D" : "W", rs2, data, mem_addr);
+            return true;
+        }
+
         bool Exec_C_LDSP() const {
             unsigned_T mem_addr;
             unsigned int rd, rs1;
@@ -1405,11 +1432,30 @@ namespace riscv_tlm {
                 case OP_C_AND:
                     Exec_C_AND();
                     break;
+                /* Compressed FP loads and stores: the same offsets as the integer ones */
+                case OP_C_FLD:
+                    PC_not_affected = Exec_C_FP_Load(get_rdp(), get_rs1p(), get_imm_CL(), true);
+                    break;
+                case OP_C_FSD:
+                    PC_not_affected = Exec_C_FP_Store(get_rs2p(), get_rs1p(), get_imm_CL(), true);
+                    break;
+                case OP_C_FLW:
+                    PC_not_affected = Exec_C_FP_Load(get_rdp(), get_rs1p(), get_imm_L(), false);
+                    break;
                 case OP_C_FSW:
-                    Exec_C_FSW_SD();
+                    PC_not_affected = Exec_C_FP_Store(get_rs2p(), get_rs1p(), get_imm_L(), false);
+                    break;
+                case OP_C_FLDSP:
+                    PC_not_affected = Exec_C_FP_Load(this->get_rd(), 2, get_imm_LDSP(), true);
+                    break;
+                case OP_C_FSDSP:
+                    PC_not_affected = Exec_C_FP_Store(get_rs2(), 2, get_imm_CSDSP(), true);
                     break;
                 case OP_C_FLWSP:
-                    //Exec_C_FLWSP_LDSP();
+                    PC_not_affected = Exec_C_FP_Load(this->get_rd(), 2, get_imm_LWSP(), false);
+                    break;
+                case OP_C_FSWSP:
+                    PC_not_affected = Exec_C_FP_Store(get_rs2(), 2, get_imm_CSS(), false);
                     break;
                 case OP_C_EBREAK:
                     Exec_C_EBREAK();

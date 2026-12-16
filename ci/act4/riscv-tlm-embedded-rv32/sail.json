@@ -109,7 +109,7 @@
       "rv32zdinx_odd_register": "Zdinx_Illegal"
     },
     "mstatus": {
-      "fs_legal_states": "ExtContext_Off",
+      "fs_legal_states": "ExtContext_FourState",
       "vs_legal_states": "ExtContext_Off"
     },
     "envcfg": {
@@ -364,12 +364,12 @@
     },
     "F": {
       "mutable_misa": false,
-      "supported": false,
+      "supported": true,
       "fflags_dirty_policy": "Fflags_Dirty_Flag"
     },
     "D": {
       "mutable_misa": false,
-      "supported": false
+      "supported": true
     },
     "C": {
       "mutable_misa": false
@@ -587,10 +587,10 @@
       "supported": true
     },
     "Zcf": {
-      "supported": false
+      "supported": true
     },
     "Zcd": {
-      "supported": false
+      "supported": true
     },
     "Zcb": {
       "supported": false

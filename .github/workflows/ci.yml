@@ -79,15 +79,25 @@ jobs:
         env:
           PROFILE: ${{ matrix.profile }}
           # The linux profile also runs the user tests with virtual memory on ("v" environment)
-          VM_SUITES: ${{ matrix.profile == 'linux' && 'ui um ua uc' || '' }}
-        # The linux profile also runs the supervisor-mode tests (si)
-        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests ${{ matrix.xlen }} ${{ matrix.profile == 'linux' && 'ui um ua uc mi si' || '' }}
+          VM_SUITES: ${{ matrix.profile == 'linux' && 'ui um ua uc uf ud' || '' }}
+        # The linux profile also runs the supervisor-mode tests (si). The FP suites (uf, ud) run
+        # with -F fd
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests ${{ matrix.xlen }} ${{ matrix.profile == 'linux' && 'ui um ua uc mi si uf ud' || '' }}
+      - name: Run riscv-tests uf on a single-precision hart (-F f)
+        if: (success() || failure())
+        env:
+          PROFILE: ${{ matrix.profile }}
+          FP: f
+          WORK_DIR: build/riscv-tests-f
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests ${{ matrix.xlen }} uf
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: riscv-tests-rv${{ matrix.xlen }}-${{ matrix.profile }}-logs
-          path: build/riscv-tests/**/*.log
+          path: |
+            build/riscv-tests/**/*.log
+            build/riscv-tests-f/**/*.log
 
   act4:
     # The architectural certification tests of the ACT4 framework (#75), one job per
@@ -292,14 +302,14 @@ jobs:
         if: (success() || failure()) && steps.build.outcome == 'success'
         env:
           PROFILE: linux
-          VM_SUITES: ui um ua uc
-        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 32 ui um ua uc mi si
+          VM_SUITES: ui um ua uc uf ud
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 32 ui um ua uc mi si uf ud
       - name: riscv-tests RV64, linux profile
         if: (success() || failure()) && steps.build.outcome == 'success'
         env:
           PROFILE: linux
-          VM_SUITES: ui um ua uc
-        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 ui um ua uc mi si
+          VM_SUITES: ui um ua uc uf ud
+        run: ci/run-riscv-tests.sh build/RISCV_TLM riscv-tests 64 ui um ua uc mi si uf ud
       - name: Loader tests
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-loader-tests.sh build/RISCV_TLM

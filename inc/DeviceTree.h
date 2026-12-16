@@ -18,6 +18,8 @@ namespace riscv_tlm {
      */
     struct DeviceTreeConfig {
         unsigned int xlen = 64;
+        bool has_f = false;     /* F extension */
+        bool has_d = false;     /* D extension */
         std::uint64_t ram_base = 0x80000000;
         std::uint64_t ram_size = 128ULL << 20;
         std::string bootargs;

@@ -1,1 +1,1 @@
--P linux -R 32
+-P linux -R 32 -F fd

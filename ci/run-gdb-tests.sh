@@ -4,6 +4,8 @@
 #     writes, watchpoints, stepping, CSRs, a device register read, Ctrl-C and kill
 #   linux (ci/gdb/mmu.gdb, mmu.S): device registers through the bus in M-mode, then memory
 #     at virtual addresses in S-mode with paging on, and an unmapped address
+#   fp (ci/gdb/fp.gdb, fp.c; -F fd): float and double arguments and results in the f registers,
+#     NaN-boxing, fflags and mstatus.FS, writes to an f register
 #
 # Usage: ci/run-gdb-tests.sh <RISCV_TLM binary>
 # Environment:
@@ -66,6 +68,22 @@ LINUX_EXPECTED=(
     '^0x40000000:[[:space:]]+0x12345678$'
     '^\$2 = 1$'
     'Cannot access memory at address 0x10000005'
+)
+
+# run_session reads these arrays by name
+# shellcheck disable=SC2016,SC2034
+FP_EXPECTED=(
+    'Breakpoint 1, scale \(x=1\.5, y=2\)'
+    '^fa0 +\{float = 0, double = 1\.5\}'
+    '^fa1 +\{float = 2, double = .*\(raw 0xffffffff40000000\)'
+    'Value returned is \$3 = 3$'
+    '^fflags +0x0'
+    'Breakpoint 1, scale \(x=3, y=2\)'
+    'Value returned is \$4 = 0\.010000000149011612$'
+    '^fflags +0x1'
+    '^\$5 = \{float = 0, double = 2\.5\}'
+    '^mstatus +0x8.* FS:3 '
+    'Remote target\) killed'
 )
 
 # run_session <name> <elf> <session.gdb> <interrupt: yes|no> <expected array name> <simulator args...>
@@ -139,6 +157,15 @@ for xlen in 32 64; do
         echo "FAIL  $name (build error, see $WORK/$name-build.log)"; status=1
     else
         run_session "$name" "$elf" "$ROOT/ci/gdb/mmu.gdb" no LINUX_EXPECTED -P linux -R $xlen || status=1
+    fi
+
+    name=rv$xlen-gdb-fp
+    elf=$WORK/$name.elf
+    if ! "${PREFIX}gcc" -g -O0 -march=rv${xlen}imafd -mabi=${abi}d -mcmodel=medany -nostdlib -nostartfiles \
+            -T"$ROOT/ci/gdb/link.ld" "$ROOT/ci/gdb/start.S" "$ROOT/ci/gdb/fp.c" -o "$elf" > "$WORK/$name-build.log" 2>&1; then
+        echo "FAIL  $name (build error, see $WORK/$name-build.log)"; status=1
+    else
+        run_session "$name" "$elf" "$ROOT/ci/gdb/fp.gdb" no FP_EXPECTED -R $xlen -F fd || status=1
     fi
 done
 exit $status

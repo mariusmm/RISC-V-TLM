@@ -5,6 +5,9 @@
  * It prints a marker, shows a few system files, and then:
  *   - with "tlm.shell" on the kernel command line: runs a small shell on the console;
  *   - otherwise: powers the machine off (the simulator then ends with exit code 0).
+ *
+ * It is built for rv64imac (soft float). Only the "fpu" command uses the FPU, through the
+ * assembly functions below: run it with the simulator's -F fd.
  */
 #include <linux/reboot.h>
 
@@ -43,6 +46,54 @@ static void show_uname(void) {
         put(names.machine);
         put("\n");
     }
+}
+
+/*
+ * FPU in user space (the D extension; the program itself is soft float):
+ *   fpu_sqrt(x): bits of sqrt((double)x), through fcvt.d.l and fsqrt.d;
+ *   fpu_set(bits) / fpu_get(): write and read fs0, which must keep its value across a sleep
+ *   (the kernel saves and restores the FP registers of the process).
+ */
+long fpu_sqrt(long x);
+void fpu_set(long bits);
+long fpu_get(void);
+__asm__(".text\n"
+        ".option push\n"
+        ".option arch, +d\n"
+        ".globl fpu_sqrt\n"
+        "fpu_sqrt:\n"
+        "  fcvt.d.l ft0, a0\n"
+        "  fsqrt.d ft0, ft0\n"
+        "  fmv.x.d a0, ft0\n"
+        "  ret\n"
+        ".globl fpu_set\n"
+        "fpu_set:\n"
+        "  fmv.d.x fs0, a0\n"
+        "  ret\n"
+        ".globl fpu_get\n"
+        "fpu_get:\n"
+        "  fmv.x.d a0, fs0\n"
+        "  ret\n"
+        ".option pop\n");
+
+static void put_hex(unsigned long value) {
+    char text[19] = "0x";
+    for (int i = 0; i < 16; i++) {
+        text[2 + i] = "0123456789abcdef"[(value >> (60 - 4 * i)) & 0xF];
+    }
+    text[18] = 0;
+    put(text);
+}
+
+static void fpu_test(void) {
+    put("fpu: sqrt(2) = ");
+    put_hex(fpu_sqrt(2));
+    put("\n");
+    fpu_set(0x400921fb54442d18L);   /* pi */
+    sleep(1);
+    put("fpu: fs0 after sleep = ");
+    put_hex(fpu_get());
+    put("\n");
 }
 
 /* nolibc has no strstr */
@@ -89,7 +140,7 @@ static int read_line(char *line, int size) {
 
 static void shell(void) {
     char line[256];
-    put("Commands: uname, cpuinfo, interrupts, meminfo, uptime, cat <file>, echo <text>, sleep <s>, poweroff\n");
+    put("Commands: uname, cpuinfo, interrupts, meminfo, uptime, cat <file>, echo <text>, sleep <s>, fpu, poweroff\n");
     for (;;) {
         put("tlm# ");
         if (read_line(line, sizeof(line)) < 0) {
@@ -117,6 +168,8 @@ static void shell(void) {
         } else if (strncmp(line, "echo ", 5) == 0) {
             put(line + 5);
             put("\n");
+        } else if (strcmp(line, "fpu") == 0) {
+            fpu_test();
         } else if (strcmp(line, "poweroff") == 0) {
             return;
         } else if (line[0] != 0) {
