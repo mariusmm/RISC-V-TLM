@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/dts-v1/;
+
+#include "riscv_tlm_embedded.dtsi"
+
+/ {
+	model = "RISC-V-TLM embedded RV32";
+
+	/*
+	 * F and D: the simulator has them with -F fd. Zephyr uses them only with CONFIG_FPU=y,
+	 * so other programs also run without -F.
+	 */
+	cpus {
+		riscv,isa-base = "rv32i";
+		riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zicsr", "zifencei", "zicntr";
+	};
+};

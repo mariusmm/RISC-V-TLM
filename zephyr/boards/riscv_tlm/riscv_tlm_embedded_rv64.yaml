@@ -1,0 +1,11 @@
+identifier: riscv_tlm_embedded_rv64
+name: RISC-V-TLM simulator, embedded profile (RV64)
+type: sim
+arch: riscv
+toolchain:
+  - zephyr
+ram: 16384
+testing:
+  ignore_tags:
+    - bluetooth
+    - net

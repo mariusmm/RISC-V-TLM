@@ -135,6 +135,10 @@ namespace riscv_tlm {
         } else if (address - TIMER_MEMORY_ADDRESS_LO < 16) {
             device = timer_socket.operator->();
             device_end = TIMER_MEMORY_ADDRESS_LO + 16;
+        } else if (address - platform::EMBEDDED_UART_BASE < platform::UART_SIZE) {
+            device = uart_socket.operator->();
+            device_end = platform::EMBEDDED_UART_BASE + platform::UART_SIZE;
+            width = 1;
         } else if (address - TRACE_MEMORY_ADDRESS < 4) {
             device = trace_socket.operator->();
             device_end = TRACE_MEMORY_ADDRESS + 4;
@@ -197,6 +201,9 @@ namespace riscv_tlm {
                 clint_socket->b_transport(trans, delay);
                 return;
             }
+        } else if (address - platform::EMBEDDED_UART_BASE < platform::UART_SIZE) {
+            uart_socket->b_transport(trans, delay);
+            return;
         }
 
         switch (address / 4) {

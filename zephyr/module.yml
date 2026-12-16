@@ -1,7 +1,9 @@
-# This repository as a Zephyr module (-DZEPHYR_EXTRA_MODULES=<repository>): it adds the
-# riscv_tlm_rv32 and riscv_tlm_rv64 boards (zephyr/boards). -DBOARD_ROOT=<repository>/zephyr does
-# the same without the module.
+# This repository as a Zephyr module (-DZEPHYR_EXTRA_MODULES=<repository>): it adds the boards in
+# zephyr/boards (riscv_tlm_rv32 and riscv_tlm_rv64 for the linux profile, riscv_tlm_embedded_rv32
+# and riscv_tlm_embedded_rv64 for the embedded profile) and the riscv_tlm_embedded SoC in zephyr/soc.
+# -DBOARD_ROOT=<repository>/zephyr finds the linux-profile boards without the module.
 name: riscv-tlm
 build:
   settings:
     board_root: zephyr
+    soc_root: zephyr

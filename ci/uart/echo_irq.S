@@ -1,9 +1,14 @@
 /*
- * RISCV_TLM UART + PLIC test (#42), linux profile: like echo.S, but each received
- * byte is read by the machine external interrupt handler (UART received-data
- * interrupt -> PLIC source 10 -> context 0 -> mip.MEIP). The main loop only waits.
+ * RISCV_TLM UART + PLIC test (#42): like echo.S, but each received byte is read by
+ * the machine external interrupt handler. The main loop only waits.
+ *   linux profile: UART received-data interrupt -> PLIC source 10 -> context 0 -> mip.MEIP
+ *   embedded profile (-DEMBEDDED): UART at 0x40008000, its interrupt is mip.MEIP (no PLIC)
  */
+#ifdef EMBEDDED
+#define UART 0x40008000
+#else
 #define UART 0x10000000
+#endif
 #define PLIC 0x0C000000
 #define UART_IRQ 10
 
@@ -16,6 +21,7 @@ _start:
 
     la t0, handler
     csrw mtvec, t0
+#ifndef EMBEDDED
     li t1, PLIC + 4 * UART_IRQ  /* priority 1 */
     li t0, 1
     sw t0, 0(t1)
@@ -24,6 +30,7 @@ _start:
     sw t0, 0(t1)
     li t1, PLIC + 0x200000      /* threshold 0 */
     sw zero, 0(t1)
+#endif
     li t0, 0x01                 /* UART received-data interrupt */
     sb t0, 1(s0)
     li t0, 1 << 11              /* mie.MEIE */
@@ -41,8 +48,10 @@ _start:
 
     .align 2
 handler:
+#ifndef EMBEDDED
     li t1, PLIC + 0x200004      /* claim */
     lw t2, 0(t1)
+#endif
 3:  lbu t0, 5(s0)               /* all received bytes */
     andi t0, t0, 1
     beqz t0, 5f
@@ -57,7 +66,10 @@ handler:
     addi a0, a0, 'A' - 'a'
 6:  sb a0, 0(s0)
     j 3b
-5:  sw t2, 0(t1)                /* complete */
+5:
+#ifndef EMBEDDED
+    sw t2, 0(t1)                /* complete */
+#endif
     mret
 
 puts:                           /* a0: NUL-terminated string */

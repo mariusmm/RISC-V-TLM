@@ -10,3 +10,13 @@ boards:
     full_name: RISC-V-TLM simulator (RV64)
     socs:
       - name: qemu_virt_riscv64
+  # The embedded profile (-P embedded, the default): RAM at 0, the legacy timer and the UART
+  # on the machine external interrupt, no PLIC (SoC riscv_tlm_embedded in zephyr/soc)
+  - name: riscv_tlm_embedded_rv32
+    full_name: RISC-V-TLM simulator, embedded profile (RV32)
+    socs:
+      - name: riscv_tlm_embedded
+  - name: riscv_tlm_embedded_rv64
+    full_name: RISC-V-TLM simulator, embedded profile (RV64)
+    socs:
+      - name: riscv_tlm_embedded

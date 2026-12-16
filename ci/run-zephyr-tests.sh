@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Build Zephyr samples and tests for the riscv_tlm_rv32/riscv_tlm_rv64 boards (zephyr/boards)
-# and run them on the simulator (linux profile). A case passes when its expected line appears on
-# the console (ztest suites: "PROJECT EXECUTION SUCCESSFUL"); the simulator is then stopped.
+# Build Zephyr samples and tests for the boards in zephyr/ (this repository as a Zephyr module)
+# and run them on the simulator: riscv_tlm_rv32/rv64 with the linux profile, or
+# riscv_tlm_embedded_rv32/rv64 with the embedded profile. A case passes when its expected line
+# appears on the console (ztest suites: "PROJECT EXECUTION SUCCESSFUL"); the simulator is then
+# stopped.
 #
 # Usage: ci/run-zephyr-tests.sh <RISCV_TLM binary> <Zephyr workspace> [32] [64]
 #   The workspace is the directory with zephyr/ (west init/update); west and the Zephyr SDK must
 #   be installed (ZEPHYR_SDK_INSTALL_DIR, or the SDK registered with CMake).
 # Environment:
+#   PROFILE   linux (default) or embedded
 #   WORK_DIR  build/output directory (default build/zephyr)
 #   CASES     space-separated case names to run (default: all)
 #   TIMEOUT   host seconds per case (default 600)
@@ -18,6 +21,13 @@ shift 2
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${WORK_DIR:-$ROOT/build/zephyr}
 TIMEOUT=${TIMEOUT:-600}
+PROFILE=${PROFILE:-linux}
+case $PROFILE in
+    linux) BOARD=riscv_tlm; PROFILE_ARGS=(-P linux) ;;
+    # -c: the Trace peripheral (unused) writes to stdout instead of opening an xterm
+    embedded) BOARD=riscv_tlm_embedded; PROFILE_ARGS=(-c) ;;
+    *) echo "PROFILE must be linux or embedded"; exit 2 ;;
+esac
 XLENS=("$@")
 [ ${#XLENS[@]} -gt 0 ] || XLENS=(32 64)
 mkdir -p "$WORK"
@@ -25,7 +35,7 @@ mkdir -p "$WORK"
 # name | application | expected line (ERE, no "|") | simulator options | text typed on the UART |
 # extra CMake options | twister test whose multi_line regexes the output must also match | XLENs
 CASES_ALL=(
-  "hello|samples/hello_world|^Hello World! riscv_tlm_rv|||||32 64"
+  "hello|samples/hello_world|^Hello World! riscv_tlm_|||||32 64"
   "synchronization|samples/synchronization|thread_b: Hello World from cpu 0|||||32 64"
   "philosophers|samples/philosophers|Philosopher [0-9] .* EATING|||||32 64"
   "echo_bot|samples/drivers/uart/echo_bot|^Echo: hello tlm||hello tlm\\r|||32 64"
@@ -60,18 +70,18 @@ passed=0
 failed=0
 run_case() {   # xlen name app expect simopts input cmake twister
     local xlen=$1 name=$2 app=$3 expect=$4 simopts=$5 input=$6 cmake=$7 twister=$8
-    local id=$name-rv$xlen
+    local id=$name-$PROFILE-rv$xlen
     local dir=$WORK/$id log=$WORK/$id.log
     # shellcheck disable=SC2086
-    if ! (cd "$ZWS" && west build -p always -b "riscv_tlm_rv$xlen" -d "$dir" "zephyr/$app" \
-            -- -DBOARD_ROOT="$ROOT/zephyr" $cmake) > "$WORK/$id.build.log" 2>&1; then
+    if ! (cd "$ZWS" && west build -p always -b "${BOARD}_rv$xlen" -d "$dir" "zephyr/$app" \
+            -- -DZEPHYR_EXTRA_MODULES="$ROOT" $cmake) > "$WORK/$id.build.log" 2>&1; then
         echo "FAIL  $id (build error, see $WORK/$id.build.log)"; status=1; failed=$((failed + 1)); return
     fi
     local fifo=$WORK/$id.in
     rm -f "$fifo"
     mkfifo "$fifo"
     # shellcheck disable=SC2086
-    "$SIM" -P linux -R "$xlen" $simopts -f "$dir/zephyr/zephyr.elf" < "$fifo" > "$log" 2>&1 &
+    "$SIM" "${PROFILE_ARGS[@]}" -R "$xlen" $simopts -f "$dir/zephyr/zephyr.elf" < "$fifo" > "$log" 2>&1 &
     local sim=$!
     exec 3> "$fifo"
     if [ -n "$input" ]; then
@@ -122,5 +132,5 @@ for xlen in "${XLENS[@]}"; do
         run_case "$xlen" "$name" "$app" "$expect" "$simopts" "$input" "$cmake" "$twister"
     done
 done
-echo "Zephyr: $passed passed, $failed failed"
+echo "Zephyr ($PROFILE profile): $passed passed, $failed failed"
 exit $status

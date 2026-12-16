@@ -12,12 +12,12 @@ The simulator has two profiles, selected with `-P`:
 
 | | `embedded` (default) | `linux` |
 | --- | --- | --- |
-| Use | bare-metal programs, RTOS (FreeRTOS), tests | OpenSBI and Linux |
+| Use | bare-metal programs, RTOS (FreeRTOS, Zephyr), tests | OpenSBI and Linux, Zephyr |
 | ISA | RV32IMAC / RV64IMAC + Zicsr + Zifencei; F and D optional (`-F f`, `-F fd`) | the same |
 | Privilege modes | M only | M, S, U |
 | Address translation | none | Sv32 (RV32), Sv39 (RV64) |
 | Main memory | 16 MiB at 0x00000000 | 128 MiB at 0x80000000 |
-| Devices | Trace, legacy Timer | CLINT, PLIC, NS16550A UART, test device (power off) |
+| Devices | Trace, legacy Timer, NS16550A UART (on MEIP, no PLIC) | CLINT, PLIC, NS16550A UART, test device (power off) |
 | End of simulation | `ECALL`, an access at or above 0x90000000, `tohost`, or (without a trap handler) `EBREAK` | power off (test device), `tohost` |
 | `time` CSR | nanoseconds | 10 MHz (the CLINT `mtime`) |
 
@@ -63,8 +63,8 @@ on RV32 and 2 on RV64. The `linux` profile generates a device tree that describe
   Initial in the `embedded` profile, so bare-metal programs can use the FPU at once, and Off in the `linux` profile,
   where the firmware and the kernel manage it.
 - `URET` is an illegal instruction: the N extension was removed from the specification.
-- `ECALL` raises the environment call from the current mode. In the `embedded` profile it also prints the register
-  state.
+- `ECALL` raises the environment call from the current mode. In the `embedded` profile, when there is no trap
+  handler (`mtvec` = 0), it also prints the register state.
 
 ### 3.2 CSR access
 - Accessing a CSR that is not implemented raises an illegal-instruction exception. So does accessing a CSR above the
@@ -86,7 +86,21 @@ on RV32 and 2 on RV64. The `linux` profile generates a device tree that describe
 
 ---
 
-## 4. Platform (`linux` profile)
+## 4. Platform
+
+### 4.1 `embedded` profile
+
+| Address | Device | Notes |
+| --- | --- | --- |
+| 0x00000000 | Memory | 16 MiB by default (`-m`) |
+| 0x40000000 | Trace | writes a byte to an xterm or stdout (`-c`) |
+| 0x40004000 | Timer | `mtime` (+0x0, nanoseconds, read-only in effect: it is the simulated time) and `mtimecmp` (+0x8), 64 bits each; 4-byte accesses (one half) and 8-byte accesses; machine timer interrupt |
+| 0x40008000 | UART | the same NS16550A as in the `linux` profile; its interrupt is the machine external interrupt (`mip.MEIP`), level-triggered, without a PLIC. The console starts at the program's first access to it |
+| 0x90000000 and above | - | any access ends the simulation |
+
+`mie` has `MTIE` and `MEIE` writable; the other bits are zero.
+
+### 4.2 `linux` profile
 
 | Address | Device | Notes |
 | --- | --- | --- |
@@ -111,7 +125,7 @@ and CI fails if one of them starts to pass without being removed from the list.
 | Misaligned loads and stores raise address-misaligned exceptions. The specification allows this, but the tests expect hardware support or emulation. | both | `rv*ui-p-ma_data`, `rv*ui-v-ma_data` |
 | No trigger module (`tselect`, `tdata1`–`3`) | both | `rv*mi-p-breakpoint` |
 | Interrupt priority with `mideleg`: the M-level and the delegated interrupt are taken in a different order than in the reference run. The tests depend on interrupt timing (Sail itself fails the final ELF); not investigated further (#84) | `linux` | ACT4 `Interrupts_Sm_priority_mideleg_S`, `_U` |
-| `mie.MTIE` is writable (the legacy timer interrupt exists), but the ACT4 configuration cannot declare a timer interrupt without a CLINT `mtime` | `embedded` | ACT4 `Sm_mcsr_access`, `Sm_mcsr_walk-01` |
+| `mie.MTIE` and `mie.MEIE` are writable (the legacy timer and the UART interrupts exist), but the ACT4 configuration cannot declare them: Sail expects a CLINT `mtime`, and the tests a way to raise the external interrupt | `embedded` | ACT4 `Sm_mcsr_access`, `Sm_mcsr_walk-01` |
 | PMP checks are not modelled | both | (no failing test) |
 
 In the `embedded` profile, a program that has not installed a trap handler (`mtvec` = 0) stops at an `EBREAK` or an
@@ -130,9 +144,9 @@ current results.
 | riscv-tests (`ci/run-riscv-tests.sh`) | `ui`, `um`, `ua`, `uc`, `mi`, `uf`, `ud` on RV32 and RV64, in both profiles (the FP suites with `-F fd`, and `uf` also with `-F f`). In the `linux` profile also `si` and the virtual-memory (`v`) variants. |
 | Local tests (`ci/riscv-tests/local/`) | privilege modes, delegation, CSR access, MMU, access faults, CLINT (and `WFI`), PLIC, UART, the `mip` read-modify-write |
 | ACT4 (`ci/run-act4.sh`) | the architectural certification tests of riscv-arch-test (`act4` branch) for both profiles, RV32 and RV64, with F and D (`-F fd`), checked against the Sail reference model |
-| Loader and UART tests | ELF and raw loading, boot registers, the generated device tree (checked with `dtc`), UART echo with and without interrupts |
+| Loader, UART and Timer tests | ELF and raw loading, boot registers, the generated device tree (checked with `dtc`), UART echo with and without interrupts in both profiles, the `embedded` Timer with 4- and 8-byte accesses (`ci/run-timer-tests.sh`) |
 | Example programs (`ci/run-smoke-tests.sh`) | the programs in `tests/`, including FreeRTOS and Dhrystone |
 | Linux (`ci/linux/`) | OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off. Commands are typed at the `/init` shell, and `sleep 2` takes 2 s of simulated time. The same kernel boots with `-F fd`, and the `/init` `fpu` command uses the D registers in user space. |
-| Zephyr (`ci/run-zephyr-tests.sh`) | Zephyr v4.5.0 samples and kernel and arch tests (threads, timers, semaphores, mutexes, interrupts, UART receive interrupts, FPU sharing, the fatal-error register dump), built for the `riscv_tlm_rv32` and `riscv_tlm_rv64` boards in `zephyr/` |
+| Zephyr (`ci/run-zephyr-tests.sh`) | Zephyr v4.5.0 samples and kernel and arch tests (threads, timers, semaphores, mutexes, interrupts, UART receive interrupts, FPU sharing, the fatal-error register dump), built for the boards in `zephyr/`: `riscv_tlm_rv32`/`rv64` (`linux` profile) and `riscv_tlm_embedded_rv32`/`rv64` (`embedded` profile) |
 | Linux user space (nightly) | A Buildroot `rv64gc` (hard float) user space (busybox, glibc) boots to `login:` with `-F fd`. `root` logs in, runs commands (including double-precision arithmetic in `awk`), and `poweroff` ends the simulation. |
 | Sanitizers | the suites above on an ASan + UBSan build |

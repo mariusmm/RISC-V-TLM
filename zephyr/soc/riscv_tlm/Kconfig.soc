@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config SOC_FAMILY_RISCV_TLM
+	bool
+
+config SOC_FAMILY
+	default "riscv_tlm" if SOC_FAMILY_RISCV_TLM
+
+config SOC_RISCV_TLM_EMBEDDED
+	bool
+	select SOC_FAMILY_RISCV_TLM
+
+config SOC
+	default "riscv_tlm_embedded" if SOC_RISCV_TLM_EMBEDDED

@@ -59,55 +59,39 @@ namespace riscv_tlm::peripherals {
     void Timer::b_transport(tlm::tlm_generic_payload &trans,
                             sc_core::sc_time &delay) {
 
-        tlm::tlm_command cmd = trans.get_command();
-        sc_dt::uint64 addr = trans.get_address();
+        const sc_dt::uint64 addr = trans.get_address();
         unsigned char *ptr = trans.get_data_ptr();
-        unsigned int len = trans.get_data_length();
+        const unsigned int len = trans.get_data_length();
         delay = sc_core::SC_ZERO_TIME;
 
-        std::uint32_t aux_value = 0;
+        /* mtime at +0 and mtimecmp at +8, 64 bits each: a 4-byte access reads or writes one half,
+           an 8-byte access the whole register */
+        const std::uint64_t offset = addr - TIMER_MEMORY_ADDRESS_LO;
+        if ((len != 4 && len != 8) || offset >= 16 || offset % len != 0) {
+            trans.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
+            return;
+        }
+        const bool compare = offset >= 8;
+        const unsigned int shift = static_cast<unsigned int>(offset % 8) * 8;
+        const std::uint64_t mask = len == 8 ? ~std::uint64_t{0} : std::uint64_t{0xFFFFFFFF} << shift;
+        sc_dt::sc_uint<64> &reg = compare ? m_mtimecmp : m_mtime;
 
-
-        if (cmd == tlm::TLM_WRITE_COMMAND) {
-            memcpy(&aux_value, ptr, len);
-            switch (addr) {
-                case TIMER_MEMORY_ADDRESS_LO:
-                    m_mtime.range(31, 0) = aux_value;
-                    break;
-                case TIMER_MEMORY_ADDRESS_HI:
-                    m_mtime.range(63, 32) = aux_value;
-                    break;
-                case TIMERCMP_MEMORY_ADDRESS_LO:
-                    m_mtimecmp.range(31, 0) = aux_value;
-                    break;
-                case TIMERCMP_MEMORY_ADDRESS_HI:
-                    m_mtimecmp.range(63, 32) = aux_value;
-                    scheduleInterrupt();
-                    break;
-                default:
-                    trans.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
-                    return;
+        if (trans.get_command() == tlm::TLM_WRITE_COMMAND) {
+            std::uint64_t value = 0;
+            memcpy(&value, ptr, len);
+            reg = (reg.to_uint64() & ~mask) | ((value << shift) & mask);
+            /* Every write to mtimecmp moves the interrupt (a program writes the halves in the
+               order it likes: Zephyr writes the high half last, FreeRTOS the low half first) */
+            if (compare) {
+                scheduleInterrupt();
             }
-        } else { // TLM_READ_COMMAND
-            switch (addr) {
-                case TIMER_MEMORY_ADDRESS_LO:
-                    m_mtime = sc_core::sc_time_stamp().value();
-                    aux_value = m_mtime.range(31, 0);
-                    break;
-                case TIMER_MEMORY_ADDRESS_HI:
-                    aux_value = m_mtime.range(63, 32);
-                    break;
-                case TIMERCMP_MEMORY_ADDRESS_LO:
-                    aux_value = m_mtimecmp.range(31, 0);
-                    break;
-                case TIMERCMP_MEMORY_ADDRESS_HI:
-                    aux_value = m_mtimecmp.range(63, 32);
-                    break;
-                default:
-                    trans.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
-                    return;
+        } else {
+            /* mtime is the simulated time, whichever half is read */
+            if (!compare) {
+                m_mtime = sc_core::sc_time_stamp().value();
             }
-            memcpy(ptr, &aux_value, len);
+            const std::uint64_t value = (reg.to_uint64() & mask) >> shift;
+            memcpy(ptr, &value, len);
         }
 
         trans.set_response_status(tlm::TLM_OK_RESPONSE);

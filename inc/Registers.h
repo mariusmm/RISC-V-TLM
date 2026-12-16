@@ -616,8 +616,10 @@ namespace riscv_tlm {
                     CSR[csr] = value & s_int;
                     break;
                 case CSR_MIE: {
-                    /* embedded profile: the timer is the only interrupt source (no CLINT or PLIC) */
-                    const T m_int = hasSupervisor() ? static_cast<T>(MIP_M_BITS) : static_cast<T>(MIP_MTIP);
+                    /* embedded profile: the legacy timer (MTIP) and the UART (MEIP) are the interrupt
+                       sources (no CLINT or PLIC) */
+                    const T m_int = hasSupervisor() ? static_cast<T>(MIP_M_BITS)
+                                                    : static_cast<T>(MIP_MTIP | MIP_MEIP);
                     CSR[csr] = value & (m_int | s_int);
                     break;
                 }

@@ -195,6 +195,9 @@ jobs:
       - name: Run UART console tests
         if: success() || failure()
         run: ci/run-uart-tests.sh build/RISCV_TLM
+      - name: Run Timer tests
+        if: success() || failure()
+        run: ci/run-timer-tests.sh build/RISCV_TLM
       - name: Run GDB server tests
         if: success() || failure()
         run: ci/run-gdb-tests.sh build/RISCV_TLM
@@ -207,6 +210,7 @@ jobs:
             build/smoke/*.log
             build/loader/*.log
             build/uart/*.log
+            build/timer/*.log
             build/gdb/*.log
 
   linux:
@@ -249,12 +253,13 @@ jobs:
             build/linux/*.log
 
   zephyr:
-    name: Zephyr (RV${{ matrix.xlen }})
+    name: Zephyr (${{ matrix.profile }}, RV${{ matrix.xlen }})
     needs: build
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
+        profile: [linux, embedded]
         xlen: [32, 64]
     env:
       ZEPHYR_VERSION: v4.5.0
@@ -301,12 +306,12 @@ jobs:
       - name: Zephyr samples and tests
         run: |
           export PATH=$HOME/zephyr-venv/bin:$PATH ZEPHYR_SDK_INSTALL_DIR=$HOME/zephyr-sdk-$ZEPHYR_SDK_VERSION
-          ci/run-zephyr-tests.sh build/RISCV_TLM ~/zephyrproject ${{ matrix.xlen }}
+          PROFILE=${{ matrix.profile }} ci/run-zephyr-tests.sh build/RISCV_TLM ~/zephyrproject ${{ matrix.xlen }}
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: zephyr-logs-rv${{ matrix.xlen }}
+          name: zephyr-logs-${{ matrix.profile }}-rv${{ matrix.xlen }}
           path: |
             build/zephyr/*.log
 
@@ -378,6 +383,9 @@ jobs:
       - name: UART console tests
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-uart-tests.sh build/RISCV_TLM
+      - name: Timer tests
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ci/run-timer-tests.sh build/RISCV_TLM
       - name: GDB server tests
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-gdb-tests.sh build/RISCV_TLM
@@ -391,6 +399,7 @@ jobs:
             build/act4/*/elfs/**/*.log
             build/loader/*.log
             build/uart/*.log
+            build/timer/*.log
             build/gdb/*.log
 
   docker:
