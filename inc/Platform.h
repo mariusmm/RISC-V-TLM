@@ -41,6 +41,11 @@ namespace riscv_tlm::platform {
     constexpr std::uint64_t UART_BASE = 0x10000000;
     constexpr std::uint64_t UART_SIZE = 0x100;
 
+    /* embedded profile: the same NS16550A UART, next to the legacy Timer (0x40004000) and Trace
+       (0x40000000). There is no PLIC: its interrupt is the machine external interrupt (MEIP) */
+    constexpr std::uint64_t EMBEDDED_UART_BASE = 0x40008000;
+    constexpr unsigned int EMBEDDED_UART_CAUSE = 11;
+
     /* mtime and the time CSR count at this frequency (device tree timebase-frequency) */
     constexpr std::uint64_t TIMEBASE_HZ = 10000000;
     constexpr std::uint64_t MTIME_PERIOD_NS = 1000000000 / TIMEBASE_HZ;

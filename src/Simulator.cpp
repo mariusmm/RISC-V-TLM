@@ -24,6 +24,7 @@
 #include "CLINT.h"
 #include "UART.h"
 #include "PLIC.h"
+#include "IrqLine.h"
 #include "DeviceTree.h"
 #include "Debug.h"
 
@@ -87,6 +88,7 @@ public:
     riscv_tlm::peripherals::CLINT *clint;
     riscv_tlm::peripherals::UART *uart;
     riscv_tlm::peripherals::PLIC *plic;
+    riscv_tlm::peripherals::IrqLine *uart_irq;
 
 	/*
 	 * linux profile without -d: build the device tree from the configuration and put it 2 MiB
@@ -181,9 +183,18 @@ public:
 		trace = new riscv_tlm::peripherals::Trace("Trace", console_mode);
 		timer = new riscv_tlm::peripherals::Timer("Timer");
 		clint = new riscv_tlm::peripherals::CLINT("CLINT");
-		uart = new riscv_tlm::peripherals::UART("UART", riscv_tlm::platform::UART_BASE, linux_profile);
+		/* The UART: linux profile, on the PLIC, with the console from the start; embedded profile,
+		   on MEIP, with the console from the program's first access to it */
+		uart = new riscv_tlm::peripherals::UART("UART", linux_profile ? riscv_tlm::platform::UART_BASE
+		                                                              : riscv_tlm::platform::EMBEDDED_UART_BASE,
+		                                        linux_profile);
 		plic = new riscv_tlm::peripherals::PLIC("PLIC");
-		uart->setIrqHandler([this](bool level) { plic->setSource(riscv_tlm::platform::UART_IRQ, level); });
+		uart_irq = new riscv_tlm::peripherals::IrqLine("UART_IRQ", riscv_tlm::platform::EMBEDDED_UART_CAUSE);
+		if (linux_profile) {
+			uart->setIrqHandler([this](bool level) { plic->setSource(riscv_tlm::platform::UART_IRQ, level); });
+		} else {
+			uart->setIrqHandler([this](bool level) { uart_irq->set(level); });
+		}
 
 		cpu->instr_bus.bind(Bus->cpu_instr_socket);
 		cpu->mem_intf->data_bus.bind(Bus->cpu_data_socket);
@@ -198,6 +209,7 @@ public:
 		timer->irq_line.bind(cpu->irq_line_socket);
 		clint->irq_line.bind(cpu->irq_line_socket);
 		plic->irq_line.bind(cpu->irq_line_socket);
+		uart_irq->irq_line.bind(cpu->irq_line_socket);
 
 		if (debug_session) {
             if (cpu_type == riscv_tlm::RV32) {
@@ -221,6 +233,7 @@ public:
 		delete clint;
 		delete uart;
 		delete plic;
+		delete uart_irq;
 	}
 
 private:

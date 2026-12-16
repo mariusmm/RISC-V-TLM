@@ -37,9 +37,11 @@ namespace riscv_tlm::peripherals {
          * @brief Constructor
          * @param name Module name
          * @param base first address of the UART registers
-         * @param enabled false: the UART is not used (no stdin polling, no terminal change)
+         * @param start_console true: the console (stdin polling, terminal mode) starts at once;
+         *        false: it starts at the first access of the program to the UART, so that a
+         *        program that does not use it sees no change in the terminal or stdin
          */
-        UART(sc_core::sc_module_name const &name, std::uint64_t base, bool enabled);
+        UART(sc_core::sc_module_name const &name, std::uint64_t base, bool start_console);
 
         ~UART() override;
 
@@ -64,7 +66,7 @@ namespace riscv_tlm::peripherals {
         static constexpr std::uint8_t LSR_TEMT = 0x40;
 
         std::uint64_t base;
-        bool enabled;
+        bool enabled;   /* the console has started */
         std::function<void(bool)> irq_handler;
         bool irq_level = false;
 
@@ -77,6 +79,8 @@ namespace riscv_tlm::peripherals {
         std::uint8_t dll = 0;
         std::uint8_t dlm = 0;
         bool thr_interrupt = false;   /* THRE interrupt pending (until IIR is read or THR written) */
+
+        sc_core::sc_event console_started;
 
         bool stdin_open = true;
         bool terminal_changed = false;
@@ -97,6 +101,9 @@ namespace riscv_tlm::peripherals {
         void updateIrq();
 
         void restoreTerminal();
+
+        /* Take over the console: stdin polling and, for a terminal, the terminal mode */
+        void startConsole();
     };
 }
 

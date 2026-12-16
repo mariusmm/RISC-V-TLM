@@ -8,7 +8,9 @@ It supports RV32IMAC and RV64IMAC Instruction set (with Zicsr, Zifencei and Zicn
 floating-point extensions (`-F f` or `-F fd`: RV32GC/RV64GC), in two profiles:
 * `embedded` (default): M-mode only, for bare-metal programs and RTOSes such as FreeRTOS;
 * `linux`: M/S/U modes, Sv32/Sv39 virtual memory, CLINT, PLIC and an NS16550A UART. OpenSBI and Linux boot on it, up to
-  a Buildroot (busybox) login prompt. See [Linux](#linux). Zephyr runs on it too: see [Zephyr](#zephyr).
+  a Buildroot (busybox) login prompt. See [Linux](#linux).
+
+Zephyr runs on both profiles: see [Zephyr](#zephyr).
 
 Every pull request runs the RISC-V architectural certification tests (ACT4), checked against the Sail reference model,
 for both profiles, RV32 and RV64. All pass except two per configuration, which are explained in
@@ -75,10 +77,10 @@ Brief description of the modules:
 * Simulator: Top-level entity that builds & starts the simulation
 * BusCtrl: Address decoder; also the test device (power off and reboot) of the `linux` profile
 * Trace: Simple trace peripheral (`embedded` profile)
-* Timer: Simple IRQ programable real-time counter peripheral (`embedded` profile)
+* Timer: Simple IRQ programable real-time counter peripheral, mtime and mtimecmp in nanoseconds (`embedded` profile)
 * CLINT: Machine timer and software interrupts (`linux` profile)
 * PLIC: Platform-level interrupt controller, M-mode and S-mode contexts (`linux` profile)
-* UART: NS16550A, the console on stdin/stdout (`linux` profile)
+* UART: NS16550A, the console on stdin/stdout (both profiles, at different addresses)
 * DeviceTree: Generates the device tree of the `linux` platform
 * Debug: GDB server for remote debugging (Beta)
 
@@ -114,14 +116,16 @@ The main memory depends on the profile (`-P`); `-m` and `-b` change its size and
 | 0x0C000000 | PLIC | `linux` profile only: 31 sources, context 0 = M-mode (MEIP), context 1 = S-mode (SEIP); UART on source 10 |
 | 0x10000000 | UART | `linux` profile only: NS16550A, 8-bit registers; console on stdin/stdout |
 | 0x40000000 | Trace | Output data to xterm |
-| 0x40004000 | Timer | `embedded` profile only: LSB Timer |
-| 0x40004004 | Timer | `embedded` profile only: MSB Timer |
-| 0x40004008 | Timer | `embedded` profile only: MSB Timer Comparator |
-| 0x4000400C | Timer | `embedded` profile only: LSB Timer Comparator |
+| 0x40004000 | Timer | `embedded` profile only: mtime (64 bits, nanoseconds): low half at +0x0, high half at +0x4 |
+| 0x40004008 | Timer | `embedded` profile only: mtimecmp (64 bits): low half at +0x8, high half at +0xC; machine timer interrupt (MTIP) |
+| 0x40008000 | UART | `embedded` profile only: NS16550A, 8-bit registers; console on stdin/stdout; machine external interrupt (MEIP), no PLIC |
 | 0x80000000 | Memory | Main memory, `linux` profile (128 MiB by default) |
 | 0x90000000 and above | - | `embedded` profile only: any access stops the simulation (legacy end of test) |
 
 With the `linux` profile the UART is the console: what the program writes goes to stdout, and what you type goes to the program (if stdin is a terminal it is switched to character mode, without local echo, until the simulator ends).
+With the `embedded` profile the UART does the same from the program's first access to it: a program that does not use it (it prints through the Trace peripheral, for example) sees no change in the terminal or stdin.
+
+The `embedded` Timer accepts 4-byte accesses (one half) and 8-byte accesses (the whole register, RV64). Every write to mtimecmp, of either half, sets when the interrupt comes.
 
 With the `linux` profile the `time` CSR reads the CLINT `mtime` counter (10 MHz); with the `embedded` profile it counts nanoseconds.
 
@@ -394,9 +398,10 @@ Every pull request runs `.github/workflows/ci.yml`:
 | riscv-tests | RV32 and RV64 `ui`, `um`, `ua`, `uc`, `mi`, `uf`, `ud` (the FP suites with `-F fd`, and `uf` also with `-F f`), with both profiles; with the linux profile also `si` and the user tests with virtual memory on (`v` environment) (`ci/run-riscv-tests.sh`) |
 | ACT4 | the architectural certification tests of the current riscv-arch-test framework, with Sail as reference model, for both profiles, RV32 and RV64, with F and D (`-F fd`) (`ci/run-act4.sh`, configurations in `ci/act4`; results in `doc/passed_tests.md`). The generated tests are cached; they are generated again, in a few minutes, only when the ACT4 commit, the Sail release, the toolchain or a configuration changes |
 | Example programs | the programs in `tests/` build, run and print the expected output (`ci/run-smoke-tests.sh`) |
-| Sanitizers | riscv-tests, the loader and UART tests, and ACT4 (embedded RV32, linux RV64, from the cached tests) on an ASan + UBSan build |
+| Timer and UART | the `embedded` Timer, with 4- and 8-byte accesses (`ci/run-timer-tests.sh`), and the UART console, polled and with interrupts, in both profiles (`ci/run-uart-tests.sh`) |
+| Sanitizers | riscv-tests, the loader, UART and Timer tests, and ACT4 (embedded RV32, linux RV64, from the cached tests) on an ASan + UBSan build |
 | Linux boot | OpenSBI and Linux boot to `/init`, which powers off; then commands are typed at its shell (`ci/linux/`) |
-| Zephyr | Zephyr samples and kernel and arch tests, built for the `riscv_tlm_rv32` and `riscv_tlm_rv64` boards, run on the simulator (`ci/run-zephyr-tests.sh`) |
+| Zephyr | Zephyr samples and kernel and arch tests, built for the boards of both profiles (`riscv_tlm_rv32`/`rv64` and `riscv_tlm_embedded_rv32`/`rv64`), run on the simulator (`ci/run-zephyr-tests.sh`) |
 | Linux user space (nightly, separate workflow) | a Buildroot user space boots to `login:`; root logs in, runs commands and powers off (`ci/linux/login-test.sh`) |
 | Docker image | the image builds from the pull request's code |
 
@@ -483,31 +488,42 @@ code 0. The workflow `.github/workflows/linux-userspace.yml` runs this every nig
 change the Buildroot configuration.
 
 ### Zephyr
-[Zephyr](https://www.zephyrproject.org/) runs on the `linux` profile, which is the platform of QEMU `virt`. The
-`zephyr/` directory has two Zephyr boards for it, `riscv_tlm_rv32` and `riscv_tlm_rv64`: they use Zephyr's
-`qemu_virt_riscv` SoC, with a device tree that describes exactly the simulator (one hart, CLINT, PLIC with 31 sources,
-NS16550 UART, 128 MiB of RAM, F and D). Use them with `-DBOARD_ROOT=<RISC-V-TLM>/zephyr`, or add this repository as a
-Zephyr module (`-DZEPHYR_EXTRA_MODULES=<RISC-V-TLM>`). Tested with Zephyr v4.5.0 and Zephyr SDK 1.0.1.
+[Zephyr](https://www.zephyrproject.org/) runs on both profiles. This repository is a Zephyr module
+(`-DZEPHYR_EXTRA_MODULES=<RISC-V-TLM>`) with four boards in `zephyr/`:
+
+| Board | Profile | Platform |
+| ----- | ------- | -------- |
+| `riscv_tlm_rv32`, `riscv_tlm_rv64` | `-P linux` | Zephyr's `qemu_virt_riscv` SoC (the simulator's `linux` platform is the one of QEMU `virt`): CLINT, PLIC with 31 sources, NS16550 UART, 128 MiB of RAM at 0x80000000 |
+| `riscv_tlm_embedded_rv32`, `riscv_tlm_embedded_rv64` | `embedded` (default) | the `riscv_tlm_embedded` SoC (`zephyr/soc`): the legacy Timer as the machine timer (1 GHz), the UART at 0x40008000 on the machine external interrupt, 16 MiB of RAM at 0 |
+
+The device trees describe exactly the simulator (one hart, F and D). Tested with Zephyr v4.5.0 and Zephyr SDK 1.0.1.
 
 ```sh
 # In a Zephyr workspace (west init / west update; the HAL modules are not needed)
-west build -b riscv_tlm_rv32 zephyr/samples/hello_world -- -DBOARD_ROOT=<RISC-V-TLM>/zephyr
+west build -b riscv_tlm_rv32 zephyr/samples/hello_world -- -DZEPHYR_EXTRA_MODULES=<RISC-V-TLM>
 <RISC-V-TLM>/build/RISCV_TLM -P linux -R 32 -f build/zephyr/zephyr.elf     # -R 64 for riscv_tlm_rv64
+
+west build -b riscv_tlm_embedded_rv32 zephyr/samples/hello_world -- -DZEPHYR_EXTRA_MODULES=<RISC-V-TLM>
+<RISC-V-TLM>/build/RISCV_TLM -c -R 32 -f build/zephyr/zephyr.elf          # -R 64 for riscv_tlm_embedded_rv64
 ```
 ```
 *** Booting Zephyr OS build v4.5.0 ***
 Hello World! riscv_tlm_rv32/qemu_virt_riscv32
 ```
 * The console is the UART, on the simulator's stdin and stdout. Zephyr idles in `WFI` at the end: stop the simulator
-  with Ctrl+C, or give it a time limit with `-M <ns>`. `sys_poweroff()` ends the simulation (test device).
+  with Ctrl+C, or give it a time limit with `-M <ns>`. `sys_poweroff()` ends the simulation (the test device with
+  `linux`, an access at 0x90000000 with `embedded`).
+* With the `embedded` profile `WFI` does not wait for host time, so idle periods (`k_sleep`) cost almost nothing.
+* `-DBOARD_ROOT=<RISC-V-TLM>/zephyr` also finds the `linux` boards, but not the SoC of the `embedded` ones: use the
+  module for those.
 * Programs built with `CONFIG_FPU=y` need `-F fd`.
 * PMP is off in the boards (`CONFIG_RISCV_PMP=n`): the simulator does not check PMP yet
   ([#102](https://github.com/mariusmm/RISC-V-TLM/issues/102)).
 * The images built for Zephyr's `qemu_riscv32` and `qemu_riscv64` boards also run (with `-m 256`).
 
-`ci/run-zephyr-tests.sh build/RISCV_TLM <Zephyr workspace>` builds and runs, for both boards, the samples
-`hello_world`, `synchronization`, `philosophers` and `drivers/uart/echo_bot` (UART receive interrupts through the
-PLIC), and the tests `kernel/common`, `context`, `sleep`, `timer/timer_api`, `threads/thread_apis`, `semaphore`,
+`ci/run-zephyr-tests.sh build/RISCV_TLM <Zephyr workspace>` (`PROFILE=embedded` for the `embedded` boards) builds and
+runs, for RV32 and RV64, the samples
+`hello_world`, `synchronization`, `philosophers` and `drivers/uart/echo_bot` (UART receive interrupts), and the tests `kernel/common`, `context`, `sleep`, `timer/timer_api`, `threads/thread_apis`, `semaphore`,
 `mutex/mutex_api`, `fpu_sharing/generic`, `arch/common/interrupt`, `arch/riscv/atomic`, `arch/riscv/fpu_sharing` and
 (RV64) `arch/riscv/fatal`.
 

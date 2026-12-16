@@ -1,0 +1,5 @@
+# The platform of the RISC-V-TLM simulator, embedded profile (the default -P embedded)
+family:
+  - name: riscv_tlm
+    socs:
+      - name: riscv_tlm_embedded

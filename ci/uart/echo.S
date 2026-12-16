@@ -1,9 +1,13 @@
 /*
- * RISCV_TLM UART test (#40), linux profile: prints a prompt, then reads a line
- * from the UART (stdin) and prints it back in upper case. Ends the run through
- * tohost (1 = pass) when it reads '\n'.
+ * RISCV_TLM UART test (#40): prints a prompt, then reads a line from the UART (stdin)
+ * and prints it back in upper case. Ends the run through tohost (1 = pass) when it
+ * reads '\n'. The UART is at 0x10000000 (linux profile) or 0x40008000 (-DEMBEDDED).
  */
+#ifdef EMBEDDED
+#define UART 0x40008000
+#else
 #define UART 0x10000000
+#endif
 #define LSR_DR 0x01
 
     .section .text.init

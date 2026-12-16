@@ -1380,8 +1380,9 @@ namespace riscv_tlm {
 
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. ECALL", sc_core::sc_time_stamp().value(), this->regs->getPC());
 
-            /* Bare-metal programs use ECALL to end: show the state (not with an OS, which uses it all the time) */
-            if (this->regs->getProfile() == Profile::Embedded) {
+            /* Bare-metal programs without a trap handler use ECALL to end: show the state. Not with
+               a trap handler (an RTOS, which uses ECALL for system calls and yields) */
+            if (this->regs->stopsOnTrap()) {
                 std::cout << std::endl << "ECALL Instruction called" << std::endl;
                 this->regs->dump();
                 std::cout << "Simulation time " << sc_core::sc_time_stamp() << "\n";

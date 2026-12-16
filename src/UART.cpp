@@ -14,13 +14,21 @@ namespace riscv_tlm::peripherals {
 
     SC_HAS_PROCESS(UART);
 
-    UART::UART(sc_core::sc_module_name const &name, std::uint64_t base, bool enabled) :
-            sc_module(name), socket("uart_socket"), base(base), enabled(enabled) {
+    UART::UART(sc_core::sc_module_name const &name, std::uint64_t base, bool start_console) :
+            sc_module(name), socket("uart_socket"), base(base), enabled(false) {
         socket.register_b_transport(this, &UART::b_transport);
         socket.register_transport_dbg(this, &UART::transport_dbg);
-        if (!enabled) {
+        SC_THREAD(pollInput);
+        if (start_console) {
+            startConsole();
+        }
+    }
+
+    void UART::startConsole() {
+        if (enabled) {
             return;
         }
+        enabled = true;
         /* Characters as they are typed, without local echo (the guest echoes them) */
         if (isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &saved_terminal) == 0) {
             struct termios raw = saved_terminal;
@@ -29,7 +37,10 @@ namespace riscv_tlm::peripherals {
             raw.c_cc[VTIME] = 0;
             terminal_changed = tcsetattr(STDIN_FILENO, TCSANOW, &raw) == 0;
         }
-        SC_THREAD(pollInput);
+        /* pollInput waits for this only when the console starts during the simulation */
+        if (sc_core::sc_is_running()) {
+            console_started.notify(sc_core::SC_ZERO_TIME);
+        }
     }
 
     UART::~UART() {
@@ -46,6 +57,9 @@ namespace riscv_tlm::peripherals {
     [[noreturn]] void UART::pollInput() {
         /* Simulated time between two checks of stdin (10000 instructions at 100 MHz) */
         const sc_core::sc_time poll_period(100, sc_core::SC_US);
+        if (!enabled) {
+            sc_core::wait(console_started);
+        }
         while (true) {
             sc_core::wait(poll_period);
             /* Read what is there, without blocking, while the FIFO has room */
@@ -184,6 +198,7 @@ namespace riscv_tlm::peripherals {
         unsigned int len = trans.get_data_length();
         unsigned char *data = trans.get_data_ptr();
         delay = sc_core::SC_ZERO_TIME;
+        startConsole();
 
         /* Byte registers; a wider access reads or writes the register at its first byte */
         if (offset >= 8 || len == 0) {

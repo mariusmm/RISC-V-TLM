@@ -1,7 +1,8 @@
 # ACT4 tests that fail today on this configuration (ci/run-act4.sh fails on any other failure,
 # and on a test listed here that passes: then remove it).
 
-# Configuration limit: mie keeps MTIE (the legacy timer interrupt exists), but the configuration
-# cannot declare a timer interrupt, because Sail and the test macros expect a CLINT mtime
+# Configuration limit: mie keeps MTIE and MEIE (the legacy timer and the UART interrupts exist),
+# but the configuration cannot declare them: Sail and the test macros expect a CLINT mtime, and
+# a way to raise the external interrupt from the test
 Sm_mcsr_access-00
 Sm_mcsr_walk-01

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# RISC-V-TLM, embedded profile: one hart in M-mode, RAM at 0, the legacy timer (mtime and
+# mtimecmp in nanoseconds) and an NS16550 UART on the machine external interrupt (no PLIC).
+# RV32 or RV64 comes from the device tree (riscv,isa-base).
+config SOC_FAMILY_RISCV_TLM
+	select RISCV
+	select RISCV_PRIVILEGED
+	select INCLUDE_RESET_VECTOR
+	select RISCV_SOC_HAS_GP_RELATIVE_ADDRESSING
+	# An access at 0x90000000 or above ends the simulation (soc.c)
+	select HAS_POWEROFF

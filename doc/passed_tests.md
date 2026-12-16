@@ -34,7 +34,8 @@ about 7 million instructions per second.
 
 Other tests:
 - loader and device tree: 14 of 14;
-- UART: 4 of 4;
+- UART: 8 of 8 (both profiles, polled and with interrupts);
+- Timer (`embedded`): 2 of 2 (RV32, RV64);
 - GDB server: 6 of 6 sessions, including the FP registers;
 - Zephyr v4.5.0 (`ci/run-zephyr-tests.sh`, boards `riscv_tlm_rv32` and `riscv_tlm_rv64`): RV32 15 of 15, RV64 16 of 16;
 - Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes; with `-F fd`
@@ -79,10 +80,12 @@ STEP=run ci/run-act4.sh build/RISCV_TLM act4 riscv-tlm-linux-rv64
 # Loader, UART and example programs
 ci/run-loader-tests.sh build/RISCV_TLM
 ci/run-uart-tests.sh build/RISCV_TLM
+ci/run-timer-tests.sh build/RISCV_TLM
 ci/run-smoke-tests.sh build/RISCV_TLM
 
 # Zephyr: a Zephyr workspace (west), and the Zephyr SDK with the riscv64-zephyr-elf toolchain
-ci/run-zephyr-tests.sh build/RISCV_TLM ~/zephyrproject
+ci/run-zephyr-tests.sh build/RISCV_TLM ~/zephyrproject                     # linux profile boards
+PROFILE=embedded ci/run-zephyr-tests.sh build/RISCV_TLM ~/zephyrproject    # embedded profile boards
 
 # Linux (see the README, section "Linux")
 ci/linux/build.sh build/linux

@@ -1,0 +1,72 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * The platform of the RISC-V-TLM simulator, embedded profile (the default, -P embedded): one
+ * hart in M-mode, 16 MiB of RAM at 0 (the default of -m), the legacy timer (mtime and mtimecmp
+ * in nanoseconds), and an NS16550 UART whose interrupt is the machine external interrupt (there
+ * is no interrupt controller). The Trace peripheral (0x40000000) is not used.
+ */
+
+#include <mem.h>
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "riscv-tlm,embedded";
+
+	chosen {
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+		zephyr,sram = &ram0;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		/* mtime counts nanoseconds */
+		timebase-frequency = <1000000000>;
+
+		cpu@0 {
+			device_type = "cpu";
+			reg = <0>;
+			status = "okay";
+			compatible = "riscv";
+
+			hlic0: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				#address-cells = <0>;
+				#interrupt-cells = <1>;
+				interrupt-controller;
+			};
+		};
+	};
+
+	ram0: memory@0 {
+		device_type = "memory";
+		reg = <0x0 DT_SIZE_M(16)>;
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		mtimer: timer@40004000 {
+			compatible = "riscv,machine-timer";
+			interrupts-extended = <&hlic0 7>;
+			reg = <0x40004000 0x8 0x40004008 0x8>;
+			reg-names = "mtime", "mtimecmp";
+		};
+
+		uart0: serial@40008000 {
+			compatible = "ns16550";
+			reg = <0x40008000 0x100>;
+			clock-frequency = <3686400>;
+			reg-shift = <0>;
+			interrupt-parent = <&hlic0>;
+			interrupts = <11>;
+			status = "okay";
+		};
+	};
+};
