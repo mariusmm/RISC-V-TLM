@@ -8,7 +8,7 @@ It supports RV32IMAC and RV64IMAC Instruction set (with Zicsr, Zifencei and Zicn
 floating-point extensions (`-F f` or `-F fd`: RV32GC/RV64GC), in two profiles:
 * `embedded` (default): M-mode only, for bare-metal programs and RTOSes such as FreeRTOS;
 * `linux`: M/S/U modes, Sv32/Sv39 virtual memory, CLINT, PLIC and an NS16550A UART. OpenSBI and Linux boot on it, up to
-  a Buildroot (busybox) login prompt. See [Linux](#linux).
+  a Buildroot (busybox) login prompt. See [Linux](#linux). Zephyr runs on it too: see [Zephyr](#zephyr).
 
 Every pull request runs the RISC-V architectural certification tests (ACT4), checked against the Sail reference model,
 for both profiles, RV32 and RV64. All pass except two per configuration, which are explained in
@@ -396,6 +396,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 | Example programs | the programs in `tests/` build, run and print the expected output (`ci/run-smoke-tests.sh`) |
 | Sanitizers | riscv-tests, the loader and UART tests, and ACT4 (embedded RV32, linux RV64, from the cached tests) on an ASan + UBSan build |
 | Linux boot | OpenSBI and Linux boot to `/init`, which powers off; then commands are typed at its shell (`ci/linux/`) |
+| Zephyr | Zephyr samples and kernel and arch tests, built for the `riscv_tlm_rv32` and `riscv_tlm_rv64` boards, run on the simulator (`ci/run-zephyr-tests.sh`) |
 | Linux user space (nightly, separate workflow) | a Buildroot user space boots to `login:`; root logs in, runs commands and powers off (`ci/linux/login-test.sh`) |
 | Docker image | the image builds from the pull request's code |
 
@@ -480,6 +481,35 @@ ci/linux/login-test.sh build/RISCV_TLM build/linux-buildroot   # what the nightl
 The `login:` prompt appears after about 30 seconds. `poweroff` stops the services and ends the simulation with exit
 code 0. The workflow `.github/workflows/linux-userspace.yml` runs this every night, by hand, and on pull requests that
 change the Buildroot configuration.
+
+### Zephyr
+[Zephyr](https://www.zephyrproject.org/) runs on the `linux` profile, which is the platform of QEMU `virt`. The
+`zephyr/` directory has two Zephyr boards for it, `riscv_tlm_rv32` and `riscv_tlm_rv64`: they use Zephyr's
+`qemu_virt_riscv` SoC, with a device tree that describes exactly the simulator (one hart, CLINT, PLIC with 31 sources,
+NS16550 UART, 128 MiB of RAM, F and D). Use them with `-DBOARD_ROOT=<RISC-V-TLM>/zephyr`, or add this repository as a
+Zephyr module (`-DZEPHYR_EXTRA_MODULES=<RISC-V-TLM>`). Tested with Zephyr v4.5.0 and Zephyr SDK 1.0.1.
+
+```sh
+# In a Zephyr workspace (west init / west update; the HAL modules are not needed)
+west build -b riscv_tlm_rv32 zephyr/samples/hello_world -- -DBOARD_ROOT=<RISC-V-TLM>/zephyr
+<RISC-V-TLM>/build/RISCV_TLM -P linux -R 32 -f build/zephyr/zephyr.elf     # -R 64 for riscv_tlm_rv64
+```
+```
+*** Booting Zephyr OS build v4.5.0 ***
+Hello World! riscv_tlm_rv32/qemu_virt_riscv32
+```
+* The console is the UART, on the simulator's stdin and stdout. Zephyr idles in `WFI` at the end: stop the simulator
+  with Ctrl+C, or give it a time limit with `-M <ns>`. `sys_poweroff()` ends the simulation (test device).
+* Programs built with `CONFIG_FPU=y` need `-F fd`.
+* PMP is off in the boards (`CONFIG_RISCV_PMP=n`): the simulator does not check PMP yet
+  ([#102](https://github.com/mariusmm/RISC-V-TLM/issues/102)).
+* The images built for Zephyr's `qemu_riscv32` and `qemu_riscv64` boards also run (with `-m 256`).
+
+`ci/run-zephyr-tests.sh build/RISCV_TLM <Zephyr workspace>` builds and runs, for both boards, the samples
+`hello_world`, `synchronization`, `philosophers` and `drivers/uart/echo_bot` (UART receive interrupts through the
+PLIC), and the tests `kernel/common`, `context`, `sleep`, `timer/timer_api`, `threads/thread_apis`, `semaphore`,
+`mutex/mutex_api`, `fpu_sharing/generic`, `arch/common/interrupt`, `arch/riscv/atomic`, `arch/riscv/fpu_sharing` and
+(RV64) `arch/riscv/fatal`.
 
 ## Documentation
 * [doc/SPEC_COMPLIANCE.md](doc/SPEC_COMPLIANCE.md): what is implemented, per profile, and the known deviations from the

@@ -36,6 +36,7 @@ Other tests:
 - loader and device tree: 14 of 14;
 - UART: 4 of 4;
 - GDB server: 6 of 6 sessions, including the FP registers;
+- Zephyr v4.5.0 (`ci/run-zephyr-tests.sh`, boards `riscv_tlm_rv32` and `riscv_tlm_rv64`): RV32 15 of 15, RV64 16 of 16;
 - Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes; with `-F fd`
   the kernel uses the FPU and the `fpu` test (D registers in user space, kept across a context switch) passes;
 - Linux user space (RV64, nightly): the Buildroot `rv64gc` (hard float) user space boots to `login:` with `-F fd`, and
@@ -79,6 +80,9 @@ STEP=run ci/run-act4.sh build/RISCV_TLM act4 riscv-tlm-linux-rv64
 ci/run-loader-tests.sh build/RISCV_TLM
 ci/run-uart-tests.sh build/RISCV_TLM
 ci/run-smoke-tests.sh build/RISCV_TLM
+
+# Zephyr: a Zephyr workspace (west), and the Zephyr SDK with the riscv64-zephyr-elf toolchain
+ci/run-zephyr-tests.sh build/RISCV_TLM ~/zephyrproject
 
 # Linux (see the README, section "Linux")
 ci/linux/build.sh build/linux

@@ -1,0 +1,12 @@
+# Zephyr boards for the RISC-V-TLM simulator, linux profile (-P linux): the platform of QEMU
+# virt (CLINT, PLIC, NS16550 UART, RAM at 0x80000000), with one hart. They use Zephyr's
+# qemu_virt_riscv SoC, which matches it (power off and reboot through the test device at 0x100000).
+boards:
+  - name: riscv_tlm_rv32
+    full_name: RISC-V-TLM simulator (RV32)
+    socs:
+      - name: qemu_virt_riscv32
+  - name: riscv_tlm_rv64
+    full_name: RISC-V-TLM simulator (RV64)
+    socs:
+      - name: qemu_virt_riscv64
