@@ -87,7 +87,7 @@ march_for() {
 # Tests of an upstream suite: the ones its Makefrag lists (rv32ud has a move.S it does not build)
 upstream_tests() {
     awk -v list="rv${XLEN}$1_sc_tests" '$1 == list {in_list = 1; next} in_list && /^[ \t]*$/ {in_list = 0} in_list' \
-        "$TESTS_DIR/isa/rv${XLEN}$1/Makefrag" | tr -d '\\' | tr ' \t' '\n\n' | grep -v '^$'
+        "$TESTS_DIR/isa/rv${XLEN}$1/Makefrag" | tr -d '\\' | tr -s '[:blank:]' '\n' | grep -v '^$'
 }
 
 listed() { grep -qx "$(basename "$1" .S)" <<< "$2"; }

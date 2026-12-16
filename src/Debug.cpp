@@ -589,7 +589,7 @@ namespace riscv_tlm {
                     reply = reg_to_hex<T>(regs->peekValue(static_cast<unsigned>(n)));
                 } else if (n == 32) {
                     reply = reg_to_hex<T>(regs->getPC());
-                } else if (n >= first_fpr_regnum && n < first_fpr_regnum + 32 && regs->hasF()) {
+                } else if (n < first_fpr_regnum + 32 && regs->hasF()) {   // n > 32 here: an FP register
                     auto f = static_cast<unsigned>(n - first_fpr_regnum);
                     reply = regs->hasD() ? reg_to_hex<std::uint64_t>(regs->peekFReg(f))
                                          : reg_to_hex<std::uint32_t>(static_cast<std::uint32_t>(regs->peekFReg(f)));
