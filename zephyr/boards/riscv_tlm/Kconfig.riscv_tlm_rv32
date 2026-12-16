@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config BOARD_RISCV_TLM_RV32
+	select SOC_QEMU_VIRT_RISCV32
+	# The SoC code powers off through the test device at 0x100000, which ends the simulation
+	select HAS_POWEROFF

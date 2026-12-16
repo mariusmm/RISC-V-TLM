@@ -1,0 +1,11 @@
+identifier: riscv_tlm_rv32
+name: RISC-V-TLM simulator (RV32)
+type: sim
+arch: riscv
+toolchain:
+  - zephyr
+ram: 131072
+testing:
+  ignore_tags:
+    - bluetooth
+    - net

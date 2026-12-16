@@ -133,5 +133,6 @@ current results.
 | Loader and UART tests | ELF and raw loading, boot registers, the generated device tree (checked with `dtc`), UART echo with and without interrupts |
 | Example programs (`ci/run-smoke-tests.sh`) | the programs in `tests/`, including FreeRTOS and Dhrystone |
 | Linux (`ci/linux/`) | OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off. Commands are typed at the `/init` shell, and `sleep 2` takes 2 s of simulated time. The same kernel boots with `-F fd`, and the `/init` `fpu` command uses the D registers in user space. |
+| Zephyr (`ci/run-zephyr-tests.sh`) | Zephyr v4.5.0 samples and kernel and arch tests (threads, timers, semaphores, mutexes, interrupts, UART receive interrupts, FPU sharing, the fatal-error register dump), built for the `riscv_tlm_rv32` and `riscv_tlm_rv64` boards in `zephyr/` |
 | Linux user space (nightly) | A Buildroot `rv64gc` (hard float) user space (busybox, glibc) boots to `login:` with `-F fd`. `root` logs in, runs commands (including double-precision arithmetic in `awk`), and `poweroff` ends the simulation. |
 | Sanitizers | the suites above on an ASan + UBSan build |
