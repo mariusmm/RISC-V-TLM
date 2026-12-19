@@ -1,0 +1,11 @@
+# RTEMS tests that are known to fail on the simulator: ci/run-rtems-tests.sh fails on any other
+# failure or timeout, and reports a test of this list that passes.
+#
+# <test> <profiles: linux, embedded or all>  # reason
+#
+# RTEMS bug, not a simulator one (RTEMS 7, 38f018690d58): when the count is zero,
+# sem_timedwait() (cpukit/posix/src/semtimedwait.c) calls _Semaphore_Wait_timed_clock() with
+# interrupts already disabled and the queue acquired. The thread blocks with mstatus.MIE = 0, and
+# the robust thread dispatch check stops with INTERNAL_ERROR_BAD_THREAD_DISPATCH_ENVIRONMENT.
+psxsem01 all
+psxclockrealtime01 all
