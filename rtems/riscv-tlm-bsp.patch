@@ -1,0 +1,726 @@
+diff --git a/bsps/riscv/include/bsp/riscv-fdt-irq.h b/bsps/riscv/include/bsp/riscv-fdt-irq.h
+index efd1952..b54cc69 100644
+--- a/bsps/riscv/include/bsp/riscv-fdt-irq.h
++++ b/bsps/riscv/include/bsp/riscv-fdt-irq.h
+@@ -97,6 +97,20 @@ extern volatile RISCV_CLINT_regs *riscv_clint;
+  * The value UINT32_MAX indicates a processor without a CLINT index.
+  */
+ extern uint32_t riscv_fdt_clint_index[ RISCV_FDT_PROCESSOR_MAXIMUM ];
++
++/**
++ * @brief This pointer provides the mtime register.
++ *
++ * It is the mtime register of the CLINT, or of the riscv,machine-timer
++ * device tree node on a system without a CLINT.
++ */
++extern volatile RISCV_CLINT_timer_reg *riscv_fdt_mtime;
++
++/**
++ * @brief This pointer provides the mtimecmp register of the boot processor
++ *   on a system without a CLINT, otherwise it is NULL.
++ */
++extern volatile RISCV_CLINT_timer_reg *riscv_fdt_mtimecmp;
+ #endif
+ 
+ /**
+@@ -143,6 +157,16 @@ static inline volatile RISCV_CLINT_regs *riscv_clint_get( void )
+   return riscv_clint;
+ }
+ 
++/**
++ * @brief Gets the mtime register.
++ *
++ * @return Returns the mtime register.
++ */
++static inline volatile RISCV_CLINT_timer_reg *riscv_mtime_get( void )
++{
++  return riscv_fdt_mtime;
++}
++
+ /**
+  * @brief Gets the CLINT index of the processor.
+  *
+diff --git a/bsps/riscv/riscv/console/console-config.c b/bsps/riscv/riscv/console/console-config.c
+index f2dbeae..c313dd0 100644
+--- a/bsps/riscv/riscv/console/console-config.c
++++ b/bsps/riscv/riscv/console/console-config.c
+@@ -220,12 +220,19 @@ static void riscv_console_probe(void)
+ 
+       val = (fdt32_t *) fdt_getprop(fdt, node, "interrupts", &len);
+ 
+-      if (val == NULL || len != 4) {
++      if (val == NULL) {
++#if RISCV_ENABLE_RISCV_TLM_SUPPORT != 0
++        /* A UART without an interrupt is used in polled mode */
++        ctx->irq = 0;
++#else
++        bsp_fatal(RISCV_FATAL_NO_NS16550_INTERRUPTS_IN_DEVICE_TREE);
++#endif
++      } else if (len != 4) {
+         bsp_fatal(RISCV_FATAL_NO_NS16550_INTERRUPTS_IN_DEVICE_TREE);
++      } else {
++        ctx->irq = RISCV_INTERRUPT_VECTOR_EXTERNAL(fdt32_to_cpu(val[0]));
+       }
+ 
+-      ctx->irq = RISCV_INTERRUPT_VECTOR_EXTERNAL(fdt32_to_cpu(val[0]));
+-
+       if (node == console_node) {
+         riscv_console.context = &ctx->base;
+         riscv_console.putchar = ns16550_polled_putchar;
+@@ -319,7 +326,11 @@ rtems_status_code console_initialize(
+ 
+     rtems_termios_device_install(
+       path,
++#if RISCV_ENABLE_RISCV_TLM_SUPPORT != 0
++      ctx->irq == 0 ? &ns16550_handler_polled : &ns16550_handler_interrupt,
++#else
+       &ns16550_handler_interrupt,
++#endif
+       NULL,
+       &ctx->base
+     );
+diff --git a/bsps/riscv/riscv/dts/riscv-tlm.dts b/bsps/riscv/riscv/dts/riscv-tlm.dts
+new file mode 100644
+index 0000000..33722b8
+--- /dev/null
++++ b/bsps/riscv/riscv/dts/riscv-tlm.dts
+@@ -0,0 +1,93 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++
++/*
++ * Copyright (C) 2026 Màrius Montón
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *      notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *      notice, this list of conditions and the following disclaimer in the
++ *      documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
++ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++ * POSSIBILITY OF SUCH DAMAGE.
++ */
++
++/*
++ * The embedded profile of the RISC-V-TLM simulator
++ * (https://github.com/mariusmm/RISC-V-TLM): one hart in machine mode, RAM at
++ * address 0, a machine timer without a CLINT counting at 1 GHz, an NS16550
++ * UART without interrupts and no PLIC.
++ *
++ * Generate the header with:
++ *   dtc -O dtb -o riscv-tlm.dtb riscv-tlm.dts
++ *   rtems-bin2c -A 8 -C -N system_dtb riscv-tlm.dtb riscv-tlm-dtb
++ */
++
++/dts-v1/;
++
++/ {
++	#address-cells = <2>;
++	#size-cells = <2>;
++	compatible = "riscv-tlm,embedded";
++	model = "RISC-V-TLM embedded profile";
++
++	chosen {
++		stdout-path = "/soc/serial@40008000";
++	};
++
++	cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <1000000000>;
++
++		cpu0: cpu@0 {
++			device_type = "cpu";
++			reg = <0>;
++			status = "okay";
++			compatible = "riscv";
++
++			cpu0_intc: interrupt-controller {
++				#interrupt-cells = <1>;
++				interrupt-controller;
++				compatible = "riscv,cpu-intc";
++			};
++		};
++	};
++
++	memory@0 {
++		device_type = "memory";
++		reg = <0x0 0x0 0x0 0x1000000>;
++	};
++
++	soc {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		compatible = "simple-bus";
++		ranges;
++
++		timer@40004000 {
++			compatible = "riscv,machine-timer";
++			reg = <0x0 0x40004000 0x0 0x8>, <0x0 0x40004008 0x0 0x8>;
++			interrupts-extended = <&cpu0_intc 7>;
++		};
++
++		serial@40008000 {
++			compatible = "ns16550a";
++			reg = <0x0 0x40008000 0x0 0x100>;
++			clock-frequency = <3686400>;
++		};
++	};
++};
+diff --git a/bsps/riscv/riscv/include/bsp/riscv-tlm-dtb.h b/bsps/riscv/riscv/include/bsp/riscv-tlm-dtb.h
+new file mode 100644
+index 0000000..b1ac0b3
+--- /dev/null
++++ b/bsps/riscv/riscv/include/bsp/riscv-tlm-dtb.h
+@@ -0,0 +1,112 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++
++/*
++ *  Declarations for C structure representing binary file riscv-tlm.dtb
++ *
++ *  WARNING: Automatically generated from bsps/riscv/riscv/dts/riscv-tlm.dts
++ *  -- do not edit!
++ */
++
++/*
++ * Copyright (C) 2026 Màrius Montón
++ *
++ */
++
++#ifndef __riscv_tlm_dtb_h
++#define __riscv_tlm_dtb_h
++
++#include <rtems/score/basedefs.h>
++#include <sys/types.h>
++
++const unsigned char system_dtb[] RTEMS_ALIGNED(8) = {
++  0xd0, 0x0d, 0xfe, 0xed, 0x00, 0x00, 0x04, 0x07, 0x00, 0x00, 0x00, 0x38,
++  0x00, 0x00, 0x03, 0x4c, 0x00, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x11,
++  0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xbb,
++  0x00, 0x00, 0x03, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x02,
++  0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x13, 0x00, 0x00, 0x00, 0x1b,
++  0x72, 0x69, 0x73, 0x63, 0x76, 0x2d, 0x74, 0x6c, 0x6d, 0x2c, 0x65, 0x6d,
++  0x62, 0x65, 0x64, 0x64, 0x65, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x1c, 0x00, 0x00, 0x00, 0x26, 0x52, 0x49, 0x53, 0x43,
++  0x2d, 0x56, 0x2d, 0x54, 0x4c, 0x4d, 0x20, 0x65, 0x6d, 0x62, 0x65, 0x64,
++  0x64, 0x65, 0x64, 0x20, 0x70, 0x72, 0x6f, 0x66, 0x69, 0x6c, 0x65, 0x00,
++  0x00, 0x00, 0x00, 0x01, 0x63, 0x68, 0x6f, 0x73, 0x65, 0x6e, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x15, 0x00, 0x00, 0x00, 0x2c,
++  0x2f, 0x73, 0x6f, 0x63, 0x2f, 0x73, 0x65, 0x72, 0x69, 0x61, 0x6c, 0x40,
++  0x34, 0x30, 0x30, 0x30, 0x38, 0x30, 0x30, 0x30, 0x00, 0x00, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x63, 0x70, 0x75, 0x73,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x38,
++  0x3b, 0x9a, 0xca, 0x00, 0x00, 0x00, 0x00, 0x01, 0x63, 0x70, 0x75, 0x40,
++  0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04,
++  0x00, 0x00, 0x00, 0x4b, 0x63, 0x70, 0x75, 0x00, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x57, 0x00, 0x00, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x5b,
++  0x6f, 0x6b, 0x61, 0x79, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x1b, 0x72, 0x69, 0x73, 0x63,
++  0x76, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x69, 0x6e, 0x74, 0x65,
++  0x72, 0x72, 0x75, 0x70, 0x74, 0x2d, 0x63, 0x6f, 0x6e, 0x74, 0x72, 0x6f,
++  0x6c, 0x6c, 0x65, 0x72, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x62, 0x00, 0x00, 0x00, 0x01,
++  0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x73,
++  0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x1b,
++  0x72, 0x69, 0x73, 0x63, 0x76, 0x2c, 0x63, 0x70, 0x75, 0x2d, 0x69, 0x6e,
++  0x74, 0x63, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04,
++  0x00, 0x00, 0x00, 0x88, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02,
++  0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01,
++  0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79, 0x40, 0x30, 0x00, 0x00, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x4b,
++  0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x57, 0x00, 0x00, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x73, 0x6f, 0x63, 0x00,
++  0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04,
++  0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x0b, 0x00, 0x00, 0x00, 0x1b, 0x73, 0x69, 0x6d, 0x70,
++  0x6c, 0x65, 0x2d, 0x62, 0x75, 0x73, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x90, 0x00, 0x00, 0x00, 0x01,
++  0x74, 0x69, 0x6d, 0x65, 0x72, 0x40, 0x34, 0x30, 0x30, 0x30, 0x34, 0x30,
++  0x30, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x14,
++  0x00, 0x00, 0x00, 0x1b, 0x72, 0x69, 0x73, 0x63, 0x76, 0x2c, 0x6d, 0x61,
++  0x63, 0x68, 0x69, 0x6e, 0x65, 0x2d, 0x74, 0x69, 0x6d, 0x65, 0x72, 0x00,
++  0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x57,
++  0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00,
++  0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x40, 0x08,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x97, 0x00, 0x00, 0x00, 0x01,
++  0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01,
++  0x73, 0x65, 0x72, 0x69, 0x61, 0x6c, 0x40, 0x34, 0x30, 0x30, 0x30, 0x38,
++  0x30, 0x30, 0x30, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x09,
++  0x00, 0x00, 0x00, 0x1b, 0x6e, 0x73, 0x31, 0x36, 0x35, 0x35, 0x30, 0x61,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x10,
++  0x00, 0x00, 0x00, 0x57, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x80, 0x00,
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x03,
++  0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0xab, 0x00, 0x38, 0x40, 0x00,
++  0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02,
++  0x00, 0x00, 0x00, 0x09, 0x23, 0x61, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73,
++  0x2d, 0x63, 0x65, 0x6c, 0x6c, 0x73, 0x00, 0x23, 0x73, 0x69, 0x7a, 0x65,
++  0x2d, 0x63, 0x65, 0x6c, 0x6c, 0x73, 0x00, 0x63, 0x6f, 0x6d, 0x70, 0x61,
++  0x74, 0x69, 0x62, 0x6c, 0x65, 0x00, 0x6d, 0x6f, 0x64, 0x65, 0x6c, 0x00,
++  0x73, 0x74, 0x64, 0x6f, 0x75, 0x74, 0x2d, 0x70, 0x61, 0x74, 0x68, 0x00,
++  0x74, 0x69, 0x6d, 0x65, 0x62, 0x61, 0x73, 0x65, 0x2d, 0x66, 0x72, 0x65,
++  0x71, 0x75, 0x65, 0x6e, 0x63, 0x79, 0x00, 0x64, 0x65, 0x76, 0x69, 0x63,
++  0x65, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x00, 0x72, 0x65, 0x67, 0x00, 0x73,
++  0x74, 0x61, 0x74, 0x75, 0x73, 0x00, 0x23, 0x69, 0x6e, 0x74, 0x65, 0x72,
++  0x72, 0x75, 0x70, 0x74, 0x2d, 0x63, 0x65, 0x6c, 0x6c, 0x73, 0x00, 0x69,
++  0x6e, 0x74, 0x65, 0x72, 0x72, 0x75, 0x70, 0x74, 0x2d, 0x63, 0x6f, 0x6e,
++  0x74, 0x72, 0x6f, 0x6c, 0x6c, 0x65, 0x72, 0x00, 0x70, 0x68, 0x61, 0x6e,
++  0x64, 0x6c, 0x65, 0x00, 0x72, 0x61, 0x6e, 0x67, 0x65, 0x73, 0x00, 0x69,
++  0x6e, 0x74, 0x65, 0x72, 0x72, 0x75, 0x70, 0x74, 0x73, 0x2d, 0x65, 0x78,
++  0x74, 0x65, 0x6e, 0x64, 0x65, 0x64, 0x00, 0x63, 0x6c, 0x6f, 0x63, 0x6b,
++  0x2d, 0x66, 0x72, 0x65, 0x71, 0x75, 0x65, 0x6e, 0x63, 0x79, 0x00
++};
++
++const size_t system_dtb_size = sizeof(system_dtb);
++
++#endif /* __riscv_tlm_dtb_h */
+diff --git a/bsps/riscv/riscv/start/bsp_fatal_halt.c b/bsps/riscv/riscv/start/bsp_fatal_halt.c
+index 86e19ca..b5620bb 100644
+--- a/bsps/riscv/riscv/start/bsp_fatal_halt.c
++++ b/bsps/riscv/riscv/start/bsp_fatal_halt.c
+@@ -37,6 +37,11 @@
+ #include <machine/sbi.h>
+ #endif
+ 
++#if RISCV_ENABLE_RISCV_TLM_SUPPORT != 0 && defined(RISCV_ENABLE_HTIF_SUPPORT)
++/* Defined by the HTIF console driver */
++extern volatile uint64_t tohost;
++#endif
++
+ void bsp_reset( rtems_fatal_source source, rtems_fatal_code code )
+ {
+   const char *fdt;
+@@ -45,6 +50,28 @@ void bsp_reset( rtems_fatal_source source, rtems_fatal_code code )
+ 
+   (void) source;
+   (void) code;
++
++#if RISCV_ENABLE_RISCV_TLM_SUPPORT != 0 && defined(RISCV_ENABLE_HTIF_SUPPORT)
++  {
++    uint64_t status;
++
++    /*
++     * The RISC-V-TLM simulator ends the simulation on a write to tohost, with
++     * exit status zero for the value one and status code (value >> 1)
++     * otherwise.
++     */
++    if (source == RTEMS_FATAL_SOURCE_EXIT && code == 0) {
++      status = 1;
++    } else {
++      status = ((uint64_t) (code == 0 ? 1 : (uint32_t) code) << 1) | 1;
++    }
++
++    while (true) {
++      tohost = status;
++    }
++  }
++#endif
++
+   fdt = bsp_fdt_get();
+ 
+ #ifdef RISCV_ENABLE_HTIF_SUPPORT
+diff --git a/bsps/riscv/shared/clock/clockdrv.c b/bsps/riscv/shared/clock/clockdrv.c
+index 495b158..ef6212e 100644
+--- a/bsps/riscv/shared/clock/clockdrv.c
++++ b/bsps/riscv/shared/clock/clockdrv.c
+@@ -158,7 +158,7 @@ static uint32_t riscv_clock_get_timecount(struct timecounter *base)
+ #if defined(RISCV_USE_S_MODE) || defined(RISCV_USE_TIME_CSR)
+   timecount = (uint32_t) rdtime();
+ #else
+-  timecount = riscv_clint_get()->mtime.val_32[0];
++  timecount = riscv_mtime_get()->val_32[0];
+ #endif
+ 
+   return timecount;
+@@ -173,7 +173,7 @@ static uint64_t riscv_clock_read_timer(riscv_timecounter *tc)
+ #if defined(RISCV_USE_S_MODE) || defined(RISCV_USE_TIME_CSR)
+   now = riscv_clock_read_time();
+ #else
+-  now = riscv_clock_read_mtime(&riscv_clint_get()->mtime);
++  now = riscv_clock_read_mtime(riscv_mtime_get());
+ #endif
+ 
+   return now;
+@@ -294,7 +294,7 @@ volatile uint32_t _RISCV_Counter_register;
+ 
+ static void riscv_counter_initialize(void)
+ {
+-  _RISCV_Counter_mutable = &riscv_clint_get()->mtime.val_32[0];
++  _RISCV_Counter_mutable = &riscv_mtime_get()->val_32[0];
+ }
+ 
+ CPU_Counter_ticks _CPU_Counter_read( void )
+diff --git a/bsps/riscv/shared/fdt/riscv-fdt-irq.c b/bsps/riscv/shared/fdt/riscv-fdt-irq.c
+index 4a8fcf2..53863cb 100644
+--- a/bsps/riscv/shared/fdt/riscv-fdt-irq.c
++++ b/bsps/riscv/shared/fdt/riscv-fdt-irq.c
+@@ -50,6 +50,10 @@
+ volatile RISCV_CLINT_regs *riscv_clint;
+ 
+ uint32_t riscv_fdt_clint_index[RISCV_FDT_PROCESSOR_MAXIMUM];
++
++volatile RISCV_CLINT_timer_reg *riscv_fdt_mtime;
++
++volatile RISCV_CLINT_timer_reg *riscv_fdt_mtimecmp;
+ #endif
+ 
+ volatile RISCV_PLIC_regs *riscv_fdt_plic;
+@@ -64,6 +68,77 @@ bool riscv_fdt_has_sstc;
+ 
+ #ifndef RISCV_USE_S_MODE
+ 
++#if RISCV_ENABLE_RISCV_TLM_SUPPORT != 0
++/*
++ * Gets the address of the register block with the index of the reg property
++ * of the node.
++ */
++static void *riscv_fdt_get_reg_address(const void *fdt, int node, int index)
++{
++  int parent;
++  int ac;
++  int sc;
++  int len;
++  const uint32_t *reg;
++  uint64_t addr;
++
++  parent = fdt_parent_offset(fdt, node);
++  if (parent < 0) {
++    return NULL;
++  }
++
++  ac = fdt_address_cells(fdt, parent);
++  sc = fdt_size_cells(fdt, parent);
++  if ((ac != 1 && ac != 2) || sc < 0) {
++    return NULL;
++  }
++
++  reg = fdt_getprop(fdt, node, "reg", &len);
++  if (reg == NULL || len < (int)((index + 1) * (ac + sc) * sizeof(*reg))) {
++    return NULL;
++  }
++
++  reg += index * (ac + sc);
++  addr = 0;
++
++  while (ac > 0) {
++    addr = (addr << 32) | fdt32_to_cpu(*reg);
++    ++reg;
++    --ac;
++  }
++
++#if __riscv_xlen < 64
++  if (addr > 0xffffffff) {
++    return NULL;
++  }
++#endif
++
++  return (void *)(uintptr_t) addr;
++}
++
++/*
++ * A machine timer without a CLINT: the reg property of the node has the mtime
++ * register first and the mtimecmp register second.
++ */
++static bool riscv_fdt_find_machine_timer(const void *fdt)
++{
++  int node;
++
++  node = fdt_node_offset_by_compatible(fdt, -1, "riscv,machine-timer");
++  if (node < 0) {
++    return false;
++  }
++
++  riscv_fdt_mtime = riscv_fdt_get_reg_address(fdt, node, 0);
++  riscv_fdt_mtimecmp = riscv_fdt_get_reg_address(fdt, node, 1);
++  if (riscv_fdt_mtime == NULL || riscv_fdt_mtimecmp == NULL) {
++    bsp_fatal(RISCV_FATAL_NO_CLINT_REG_IN_DEVICE_TREE);
++  }
++
++  return true;
++}
++#endif
++
+ static void riscv_fdt_find_clint(const void *fdt)
+ {
+   volatile RISCV_CLINT_regs *clint;
+@@ -72,6 +147,12 @@ static void riscv_fdt_find_clint(const void *fdt)
+   int len;
+   int i;
+ 
++#if RISCV_ENABLE_RISCV_TLM_SUPPORT != 0
++  if (riscv_fdt_find_machine_timer(fdt)) {
++    return;
++  }
++#endif
++
+   node = fdt_node_offset_by_compatible(fdt, -1, "riscv,clint0");
+ 
+   clint = riscv_fdt_get_address(fdt, node);
+@@ -80,6 +161,7 @@ static void riscv_fdt_find_clint(const void *fdt)
+   }
+ 
+   riscv_clint = clint;
++  riscv_fdt_mtime = &clint->mtime;
+ 
+   val = fdt_getprop(fdt, node, "interrupts-extended", &len);
+ 
+@@ -126,6 +208,10 @@ static void riscv_fdt_find_plic(const void *fdt)
+   plic = riscv_fdt_get_address(fdt, node);
+ 
+   if (plic == NULL) {
++#if RISCV_ENABLE_RISCV_TLM_SUPPORT != 0
++    /* The RISC-V-TLM embedded profile has no PLIC */
++    return;
++#endif
+ #ifdef RISCV_ENABLE_HTIF_SUPPORT
+     node = fdt_node_offset_by_compatible(fdt, -1, "ucb,htif0");
+ 
+diff --git a/bsps/riscv/shared/irq/irq.c b/bsps/riscv/shared/irq/irq.c
+index 711d4a4..4679828 100644
+--- a/bsps/riscv/shared/irq/irq.c
++++ b/bsps/riscv/shared/irq/irq.c
+@@ -242,6 +242,19 @@ static void riscv_clint_init(void)
+   uint32_t cpu_index;
+ 
+   clint = riscv_clint_get();
++
++#if RISCV_ENABLE_RISCV_TLM_SUPPORT != 0
++  if (clint == NULL) {
++    Per_CPU_Control *cpu;
++
++    /* A machine timer without a CLINT, so without a software interrupt */
++    cpu = _Per_CPU_Get_by_index(0);
++    cpu->cpu_per_cpu.clint_msip = NULL;
++    cpu->cpu_per_cpu.clint_mtimecmp = riscv_fdt_mtimecmp;
++    return;
++  }
++#endif
++
+   cpu_max = rtems_configuration_get_maximum_processors();
+ 
+   for (cpu_index = 0; cpu_index < cpu_max; ++cpu_index) {
+diff --git a/spec/build/bsps/optdtb.yml b/spec/build/bsps/optdtb.yml
+index 66435a9..23825ca 100644
+--- a/spec/build/bsps/optdtb.yml
++++ b/spec/build/bsps/optdtb.yml
+@@ -10,6 +10,8 @@ default:
+       - riscv/beaglevfire
+       - riscv/mpfs64imafdc
+       - riscv/kendrytek210
++      - riscv/riscvtlm64
++      - riscv/riscvtlm32
+     value: true
+   - enabled-by: true
+     value: false
+diff --git a/spec/build/bsps/optdtbheaderpath.yml b/spec/build/bsps/optdtbheaderpath.yml
+index bd06e95..7383b6c 100644
+--- a/spec/build/bsps/optdtbheaderpath.yml
++++ b/spec/build/bsps/optdtbheaderpath.yml
+@@ -12,6 +12,10 @@ default:
+     value: bsp/mpfs-dtb.h
+   - enabled-by: riscv/kendrytek210
+     value: bsp/kendryte-k210-dtb.h
++  - enabled-by:
++      - riscv/riscvtlm64
++      - riscv/riscvtlm32
++    value: bsp/riscv-tlm-dtb.h
+   - enabled-by: true
+     value: false
+ description: |
+diff --git a/spec/build/bsps/optfdtuboot.yml b/spec/build/bsps/optfdtuboot.yml
+index ee4fa3f..95a62d0 100644
+--- a/spec/build/bsps/optfdtuboot.yml
++++ b/spec/build/bsps/optfdtuboot.yml
+@@ -9,6 +9,8 @@ default:
+   - enabled-by:
+       - riscv/kendrytek210
+       - riscv/beaglevfire
++      - riscv/riscvtlm64
++      - riscv/riscvtlm32
+     value: false
+   - enabled-by: true
+     value: true
+diff --git a/spec/build/bsps/riscv/optrambegin.yml b/spec/build/bsps/riscv/optrambegin.yml
+index 855ce95..24f85c7 100644
+--- a/spec/build/bsps/riscv/optrambegin.yml
++++ b/spec/build/bsps/riscv/optrambegin.yml
+@@ -16,6 +16,8 @@ default:
+       - riscv/noelmcl64
+       - riscv/gr765
+       - riscv/gr801
++      - riscv/riscvtlm64
++      - riscv/riscvtlm32
+     value: 0x00000000
+   - enabled-by: riscv/griscv
+     value: 0x40000000
+diff --git a/spec/build/bsps/riscv/optramsize.yml b/spec/build/bsps/riscv/optramsize.yml
+index 9744b9c..60ef786 100644
+--- a/spec/build/bsps/riscv/optramsize.yml
++++ b/spec/build/bsps/riscv/optramsize.yml
+@@ -18,7 +18,10 @@ default:
+       - riscv/frdme310arty
+       - riscv/mpfs64imafdc
+     value: 0x10000000
+-  - enabled-by: riscv/griscv
++  - enabled-by:
++      - riscv/griscv
++      - riscv/riscvtlm64
++      - riscv/riscvtlm32
+     value: 0x01000000
+   - enabled-by: riscv/kendrytek210
+     value: 0x00600000
+diff --git a/spec/build/bsps/riscv/riscv/abi.yml b/spec/build/bsps/riscv/riscv/abi.yml
+index a2f8935..58b1ef2 100644
+--- a/spec/build/bsps/riscv/riscv/abi.yml
++++ b/spec/build/bsps/riscv/riscv/abi.yml
+@@ -19,6 +19,7 @@ default:
+       - riscv/rv64imafdc
+       - riscv/rv64imafdc_smrnmi
+       - riscv/kendrytek210
++      - riscv/riscvtlm64
+     value:
+       - -march=rv64imafdc
+       - -mabi=lp64d
+diff --git a/spec/build/bsps/riscv/riscv/bspriscvtlm32.yml b/spec/build/bsps/riscv/riscv/bspriscvtlm32.yml
+new file mode 100644
+index 0000000..346d4ba
+--- /dev/null
++++ b/spec/build/bsps/riscv/riscv/bspriscvtlm32.yml
+@@ -0,0 +1,21 @@
++SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
++arch: riscv
++bsp: riscvtlm32
++build-type: bsp
++cflags: []
++copyrights:
++  - Copyright (C) 2026 Màrius Montón
++cppflags: []
++enabled-by: true
++family: riscv
++includes: []
++install: []
++links:
++  - role: build-dependency
++    uid: ../../opto2
++  - role: build-dependency
++    uid: grp
++  - role: build-dependency
++    uid: tstriscvtlm
++source: []
++type: build
+diff --git a/spec/build/bsps/riscv/riscv/bspriscvtlm64.yml b/spec/build/bsps/riscv/riscv/bspriscvtlm64.yml
+new file mode 100644
+index 0000000..4d9f5c1
+--- /dev/null
++++ b/spec/build/bsps/riscv/riscv/bspriscvtlm64.yml
+@@ -0,0 +1,21 @@
++SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
++arch: riscv
++bsp: riscvtlm64
++build-type: bsp
++cflags: []
++copyrights:
++  - Copyright (C) 2026 Màrius Montón
++cppflags: []
++enabled-by: true
++family: riscv
++includes: []
++install: []
++links:
++  - role: build-dependency
++    uid: ../../opto2
++  - role: build-dependency
++    uid: grp
++  - role: build-dependency
++    uid: tstriscvtlm
++source: []
++type: build
+diff --git a/spec/build/bsps/riscv/riscv/grp.yml b/spec/build/bsps/riscv/riscv/grp.yml
+index c529e0b..ddb3caa 100644
+--- a/spec/build/bsps/riscv/riscv/grp.yml
++++ b/spec/build/bsps/riscv/riscv/grp.yml
+@@ -68,6 +68,8 @@ links:
+     uid: optfrdme310arty
+   - role: build-dependency
+     uid: optkendrytek210
++  - role: build-dependency
++    uid: optriscvtlm
+   - role: build-dependency
+     uid: opthtif
+   - role: build-dependency
+diff --git a/spec/build/bsps/riscv/riscv/optriscvtlm.yml b/spec/build/bsps/riscv/riscv/optriscvtlm.yml
+new file mode 100644
+index 0000000..663f96d
+--- /dev/null
++++ b/spec/build/bsps/riscv/riscv/optriscvtlm.yml
+@@ -0,0 +1,24 @@
++SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
++actions:
++  - get-boolean: null
++  - define-condition: null
++build-type: option
++copyrights:
++  - Copyright (C) 2026 Màrius Montón
++default:
++  - enabled-by:
++      - riscv/riscvtlm64
++      - riscv/riscvtlm32
++    value: true
++  - enabled-by: true
++    value: false
++description: |
++  enables support for the embedded profile of the RISC-V-TLM simulator if
++  defined to a non-zero value, otherwise it is disabled (disabled by default).
++  This platform has a machine timer without a CLINT (mtime and mtimecmp at
++  the addresses of a riscv,machine-timer device tree node), an NS16550 UART
++  without interrupts and no PLIC.  The system is powered off through tohost.
++enabled-by: true
++links: []
++name: RISCV_ENABLE_RISCV_TLM_SUPPORT
++type: build
+diff --git a/spec/build/bsps/riscv/riscv/tstriscvtlm.yml b/spec/build/bsps/riscv/riscv/tstriscvtlm.yml
+new file mode 100644
+index 0000000..ffb16f7
+--- /dev/null
++++ b/spec/build/bsps/riscv/riscv/tstriscvtlm.yml
+@@ -0,0 +1,18 @@
++SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
++actions:
++  - set-test-state:
++      reason: |
++        The platform has no machine software interrupt (no CLINT msip
++        register), which these tests use to raise an interrupt.
++      state: exclude
++      tests:
++        - tm27
++        - validation-intr
++build-type: option
++copyrights:
++  - Copyright (C) 2026 Màrius Montón
++default: []
++description: ''
++enabled-by: true
++links: []
++type: build

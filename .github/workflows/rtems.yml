@@ -1,0 +1,120 @@
+name: RTEMS
+
+# The RTEMS testsuite (about 700 tests per BSP) on both simulator profiles (#117): the generic
+# RISC-V BSPs of RTEMS on the linux profile, the riscvtlm64/riscvtlm32 variants of
+# rtems/riscv-tlm-bsp.patch on the embedded profile. The RTEMS toolchain is built once with the
+# RTEMS Source Builder (a few hours) and cached; then each job builds one BSP and runs its tests.
+on:
+  pull_request:
+    paths:
+      - src/**
+      - inc/**
+      - CMakeLists.txt
+      - rtems/**
+      - ci/*rtems*
+      - .github/workflows/rtems.yml
+  push:
+    branches: [ master ]
+    paths:
+      - src/**
+      - inc/**
+      - CMakeLists.txt
+      - rtems/**
+      - ci/*rtems*
+      - .github/workflows/rtems.yml
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: rtems-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned: update on purpose, together with rtems/riscv-tlm-bsp.patch and rtems/expected-failures.txt
+  RSB_COMMIT: 52ba0f63e18436af4a1525356bb54b8a9df29d28
+  RTEMS_COMMIT: 38f018690d58df2ce6d9574cdd35294d4f12a3e1
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_DOC=OFF
+          cmake --build build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RISCV_TLM-rtems
+          path: build/RISCV_TLM
+          retention-days: 3
+
+  toolchain:
+    name: RTEMS toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore the RTEMS toolchain
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/rtems-tools
+          key: rtems-tools-${{ env.RSB_COMMIT }}-${{ hashFiles('ci/build-rtems-toolchain.sh') }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Install the RTEMS Source Builder dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends build-essential bison flex texinfo \
+            python3-dev zlib1g-dev libncurses-dev libexpat1-dev unzip bzip2 xz-utils file
+      - name: Build the RTEMS toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ci/build-rtems-toolchain.sh ~/rtems-tools
+      - name: Upload the RTEMS Source Builder log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsb-log
+          path: build/rtems-rsb/rsb.log
+
+  testsuite:
+    name: RTEMS (${{ matrix.profile }}, RV${{ matrix.xlen }})
+    needs: [ build, toolchain ]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [ linux, embedded ]
+        xlen: [ 32, 64 ]
+        include:
+          - { profile: linux, xlen: 64, bsp: rv64imafdc }
+          - { profile: linux, xlen: 32, bsp: rv32imac }
+          - { profile: embedded, xlen: 64, bsp: riscvtlm64 }
+          - { profile: embedded, xlen: 32, bsp: riscvtlm32 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: RISCV_TLM-rtems
+          path: build
+      - run: chmod +x build/RISCV_TLM
+      - name: Restore the RTEMS toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/rtems-tools
+          key: rtems-tools-${{ env.RSB_COMMIT }}-${{ hashFiles('ci/build-rtems-toolchain.sh') }}-${{ runner.os }}-${{ runner.arch }}
+          fail-on-cache-miss: true
+      - name: Build RTEMS and its tests (${{ matrix.bsp }})
+        run: ci/build-rtems.sh ~/rtems-tools ${{ matrix.bsp }}
+      - name: RTEMS testsuite
+        run: PROFILE=${{ matrix.profile }} ci/run-rtems-tests.sh build/RISCV_TLM ~/rtems-tools build/rtems/build ${{ matrix.xlen }}
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rtems-logs-${{ matrix.profile }}-rv${{ matrix.xlen }}
+          path: build/rtems-test/

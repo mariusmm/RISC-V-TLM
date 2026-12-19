@@ -10,7 +10,7 @@ floating-point extensions (`-F f` or `-F fd`: RV32GC/RV64GC), in two profiles:
 * `linux`: M/S/U modes, Sv32/Sv39 virtual memory, CLINT, PLIC and an NS16550A UART. OpenSBI and Linux boot on it, up to
   a Buildroot (busybox) login prompt. See [Linux](#linux).
 
-Zephyr runs on both profiles: see [Zephyr](#zephyr).
+Zephyr and RTEMS run on both profiles: see [Zephyr](#zephyr) and [RTEMS](#rtems).
 
 Every pull request runs the RISC-V architectural certification tests (ACT4), checked against the Sail reference model,
 for both profiles, RV32 and RV64. All pass except two per configuration, which are explained in
@@ -402,6 +402,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 | Sanitizers | riscv-tests, the loader, UART and Timer tests, and ACT4 (embedded RV32, linux RV64, from the cached tests) on an ASan + UBSan build |
 | Linux boot | OpenSBI and Linux boot to `/init`, which powers off; then commands are typed at its shell (`ci/linux/`) |
 | Zephyr | Zephyr samples and kernel and arch tests, built for the boards of both profiles (`riscv_tlm_rv32`/`rv64` and `riscv_tlm_embedded_rv32`/`rv64`), run on the simulator (`ci/run-zephyr-tests.sh`) |
+| RTEMS (separate workflow) | the whole RTEMS testsuite (about 700 tests per BSP) with `rtems-test`: the generic `rv64imafdc` and `rv32imac` BSPs on the `linux` profile, the `riscvtlm64` and `riscvtlm32` variants on the `embedded` profile (`.github/workflows/rtems.yml`, `ci/run-rtems-tests.sh`; the RTEMS toolchain is built once and cached) |
 | Linux user space (nightly, separate workflow) | a Buildroot user space boots to `login:`; root logs in, runs commands and powers off (`ci/linux/login-test.sh`) |
 | Docker image | the image builds from the pull request's code |
 
@@ -526,6 +527,32 @@ runs, for RV32 and RV64, the samples
 `hello_world`, `synchronization`, `philosophers` and `drivers/uart/echo_bot` (UART receive interrupts), and the tests `kernel/common`, `context`, `sleep`, `timer/timer_api`, `threads/thread_apis`, `semaphore`,
 `mutex/mutex_api`, `fpu_sharing/generic`, `arch/common/interrupt`, `arch/riscv/atomic`, `arch/riscv/fpu_sharing` and
 (RV64) `arch/riscv/fatal`.
+
+### RTEMS
+[RTEMS](https://www.rtems.org/) 7 runs on both profiles (`rtems/README.md` has the details):
+
+| Profile | RTEMS BSP | Run |
+| --- | --- | --- |
+| `linux` | the generic `riscv/rv64imafdc` and `riscv/rv32imac`, unmodified: the simulator's device tree has everything they need | `RISCV_TLM -P linux -R 64 -F fd -f hello.exe` (`-R 32` for `rv32imac`) |
+| `embedded` (default) | `riscv/riscvtlm64` and `riscv/riscvtlm32`, which `rtems/riscv-tlm-bsp.patch` adds: built-in device tree, the legacy Timer as the machine timer, polled UART console, power off through `tohost` | `RISCV_TLM -R 64 -F fd -f hello.exe` (`-R 32` for `riscvtlm32`) |
+
+```bash
+ci/build-rtems-toolchain.sh ~/rtems-tools        # riscv-rtems7 with the RTEMS Source Builder (about 1.5 h)
+ci/build-rtems.sh ~/rtems-tools                   # RTEMS + patch + tests, in build/rtems/build/riscv/<BSP>
+PROFILE=embedded ci/run-rtems-tests.sh build/RISCV_TLM ~/rtems-tools build/rtems/build   # or PROFILE=linux
+```
+
+Results (RTEMS `38f018690d58`, `rtems-test`):
+
+| BSP | Passed | Failed | User input | Expected fail | Benchmark |
+| --- | --- | --- | --- | --- | --- |
+| `rv64imafdc`, `rv32imac` (`linux`) | 671 | 2 | 6 | 25 | 3 |
+| `riscvtlm64`, `riscvtlm32` (`embedded`) | 669 | 2 | 6 | 25 | 3 |
+
+* The 2 failures, `psxsem01` and `psxclockrealtime01`, are an RTEMS bug: `sem_timedwait()` blocks with interrupts
+  disabled (`rtems/expected-failures.txt`). The expected failures are the ones RTEMS itself declares.
+* The `embedded` variants have two tests fewer: `tm27` and `validation-intr` need a machine software interrupt,
+  which that profile does not have.
 
 ## Documentation
 * [doc/SPEC_COMPLIANCE.md](doc/SPEC_COMPLIANCE.md): what is implemented, per profile, and the known deviations from the
