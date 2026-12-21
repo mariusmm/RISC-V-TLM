@@ -12,6 +12,7 @@
 #define SC_INCLUDE_DYNAMIC_PROCESSES
 
 #include <chrono>
+#include <cstring>
 #include "systemc"
 #include "tlm.h"
 #include "tlm_utils/simple_initiator_socket.h"
@@ -32,6 +33,100 @@
 namespace riscv_tlm {
 
     typedef enum {RV32, RV64} cpu_types_t;
+
+    /**
+     * @brief Quantum keeper of the CPU: counts instructions in an integer
+     *
+     * The sync points are those of a tlm_quantumkeeper given inc(instruction time) and asked
+     * need_sync() after every instruction, without the sc_time arithmetic and the
+     * sc_time_stamp() call per instruction: the number of instructions to the next sync point
+     * is computed when the local quantum starts.
+     *
+     * The local quantum also ends at the next scheduled activity (a timer deadline, a device
+     * poll): with a plain quantum an interrupt from a timer is taken up to one quantum late,
+     * while this way the event runs at its time and the CPU takes the interrupt at the same
+     * instruction as without temporal decoupling.
+     */
+    class InstructionQuantumKeeper : public tlm_utils::tlm_quantumkeeper {
+    public:
+        explicit InstructionQuantumKeeper(const sc_core::sc_time &instruction_time) :
+                instruction_value(instruction_time.value()) {}
+
+        /**
+         * @brief One instruction ran
+         * @return true when the CPU must synchronise (call sync())
+         */
+        bool tick() { return ++pending >= budget; }
+
+        /**
+         * @brief Simulated time went on outside the quantum (a WFI): count again from now
+         */
+        void restart() { flush(); }
+
+        void inc(const sc_core::sc_time &t) override {
+            m_local_time += t;
+            flush();
+        }
+
+        void set(const sc_core::sc_time &t) override {
+            pending = 0;
+            m_local_time = t;
+            flush();
+        }
+
+        bool need_sync() const override {
+            return sc_core::sc_time_stamp() + localTime() >= m_next_sync_point;
+        }
+
+        void sync() override {
+            flush();
+            tlm_utils::tlm_quantumkeeper::sync();
+        }
+
+        void reset() override {
+            pending = 0;
+            tlm_utils::tlm_quantumkeeper::reset();
+            flush();
+        }
+
+        sc_core::sc_time get_current_time() const override {
+            return sc_core::sc_time_stamp() + localTime();
+        }
+
+        sc_core::sc_time get_local_time() const override { return localTime(); }
+
+    protected:
+        sc_core::sc_time compute_local_quantum() override {
+            sc_core::sc_time quantum = tlm_utils::tlm_quantumkeeper::compute_local_quantum();
+            sc_core::sc_time next_activity = sc_core::sc_time_to_pending_activity();
+            return next_activity < quantum ? next_activity : quantum;
+        }
+
+    private:
+        std::uint64_t instruction_value;   /* time of one instruction, in time-resolution units */
+        std::uint64_t pending = 0;         /* instructions not yet added to m_local_time */
+        std::uint64_t budget = 1;          /* instructions from the last flush to the sync point */
+
+        [[nodiscard]] sc_core::sc_time localTime() const {
+            return m_local_time + sc_core::sc_time::from_value(instruction_value * pending);
+        }
+
+        /**
+         * @brief Add the pending instructions to the local time, and count the instructions
+         *        to the sync point: the first n >= 1 with now + n * instruction >= sync point
+         */
+        void flush() {
+            m_local_time += sc_core::sc_time::from_value(instruction_value * pending);
+            pending = 0;
+            sc_core::sc_time now = sc_core::sc_time_stamp() + m_local_time;
+            if (now >= m_next_sync_point) {
+                budget = 1;
+            } else {
+                std::uint64_t left = (m_next_sync_point - now).value();
+                budget = std::max<std::uint64_t>(1, (left + instruction_value - 1) / instruction_value);
+            }
+        }
+    };
 
 
     class CPU : sc_core::sc_module  {
@@ -80,7 +175,11 @@ namespace riscv_tlm {
         /**
         * @brief CPU main thread
         */
-        [[noreturn]] void CPU_thread();
+        [[noreturn]] void CPU_thread() {
+            while (true) {
+                run();   /* never returns: the loop only tells the compiler so */
+            }
+        }
 
         /**
          * @brief Process and triggers IRQ if all conditions met
@@ -123,7 +222,7 @@ namespace riscv_tlm {
     protected:
         Performance *perf;
         std::shared_ptr<spdlog::logger> logger;
-        tlm_utils::tlm_quantumkeeper *m_qk;
+        InstructionQuantumKeeper *m_qk;
         bool decoupled = false;         /* temporal decoupling (a global quantum is set) */
         Instruction inst;
         sc_core::sc_time default_time;
@@ -166,14 +265,70 @@ namespace riscv_tlm {
          * @param vaddr virtual address of the fetch, for the access-fault tval
          * @throws MemoryTrap instruction access fault if nothing answers at the address
          */
-        std::uint32_t fetchPhysical(std::uint64_t address, std::uint64_t vaddr);
+        std::uint32_t fetchPhysical(std::uint64_t address, std::uint64_t vaddr) {
+            if (dmi_ptr_valid && address >= dmi_start && address + 4 <= dmi_end + 1) [[likely]] {
+                std::uint32_t data;
+                std::memcpy(&data, dmi_ptr + (address - dmi_start), 4);
+                return data;
+            }
+            return fetchBus(address, vaddr);
+        }
+
+        /**
+         * @brief fetchPhysical() outside the DMI region: through the instruction bus
+         */
+        std::uint32_t fetchBus(std::uint64_t address, std::uint64_t vaddr);
+
+        /**
+         * @brief The CPU thread: the instruction loop of the derived class
+         */
+        [[noreturn]] virtual void run() = 0;
+
+        /**
+         * @brief The instruction loop, for each derived class
+         *
+         * Core is the final derived class, so the calls in the loop are direct, not virtual.
+         * The checks for a pending interrupt and for a WFI are inline: the functions that
+         * handle them run only when there is something to do.
+         */
+        template<typename Core>
+        [[noreturn]] void runInstructions(Core &core) {
+            auto *regs = core.register_bank;
+            while (true) {
+                /* Process one instruction */
+                core.CPU_step();
+
+                /* Process IRQ (if any) */
+                if (regs->wakeUpPending()) [[unlikely]] {
+                    core.cpu_process_IRQ();
+                }
+
+                /* WFI: no instruction until an interrupt is pending */
+                if (regs->waitForInterruptRequested()) [[unlikely]] {
+                    core.waitForInterrupt();
+                    m_qk->restart();
+                }
+
+                /* Fixed instruction time to 10 ns (i.e. 100 MHz) */
+                if (decoupled) [[likely]] {
+                    /* Temporal decoupling: the CPU runs ahead of simulated time up to one quantum
+                       (or to the next scheduled event) before it lets the other processes run */
+                    if (m_qk->tick()) [[unlikely]] {
+                        m_qk->sync();
+                    }
+                } else {
+                    sc_core::wait(default_time);
+                }
+            }
+        }
     };
 
     /**
      * @brief RISC_V CPU 32 bits model
      * @param name name of the module
      */
-    class CPURV32 : public CPU {
+    class CPURV32 final : public CPU {
+        friend class CPU;   /* runInstructions() */
     public:
         using BaseType = std::uint32_t;
 
@@ -217,6 +372,8 @@ namespace riscv_tlm {
 
         void waitForInterrupt() override;
 
+        [[noreturn]] void run() override { runInstructions(*this); }
+
         /**
          * @brief callback for IRQ simple socket
          * @param trans transaction to perform (empty)
@@ -240,7 +397,8 @@ namespace riscv_tlm {
      * @brief RISC_V CPU 64 bits model
      * @param name name of the module
      */
-    class CPURV64 : public CPU {
+    class CPURV64 final : public CPU {
+        friend class CPU;   /* runInstructions() */
     public:
         using BaseType = std::uint64_t;
 
@@ -283,6 +441,8 @@ namespace riscv_tlm {
         bool cpu_process_IRQ() override;
 
         void waitForInterrupt() override;
+
+        [[noreturn]] void run() override { runInstructions(*this); }
 
         /**
          * @brief callback for IRQ simple socket
