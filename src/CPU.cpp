@@ -110,4 +110,38 @@ namespace riscv_tlm {
         }
         sc_core::wait(sc_core::sc_time(WFI_TIMEOUT_US, sc_core::SC_US), irq_event);
     }
+
+    template<typename Core>
+    [[noreturn]] void CPU::runInstructions(Core &core) {
+        auto *regs = core.register_bank;
+        while (true) {
+            /* Process one instruction */
+            core.CPU_step();
+
+            /* Process IRQ (if any) */
+            if (regs->wakeUpPending()) [[unlikely]] {
+                core.cpu_process_IRQ();
+            }
+
+            /* WFI: no instruction until an interrupt is pending */
+            if (regs->waitForInterruptRequested()) [[unlikely]] {
+                core.waitForInterrupt();
+                m_qk->restart();
+            }
+
+            /* Fixed instruction time to 10 ns (i.e. 100 MHz) */
+            if (decoupled) [[likely]] {
+                /* Temporal decoupling: the CPU runs ahead of simulated time up to one quantum
+                   (or to the next scheduled event) before it lets the other processes run */
+                if (m_qk->tick()) [[unlikely]] {
+                    m_qk->sync();
+                }
+            } else {
+                sc_core::wait(default_time);
+            }
+        }
+    }
+
+    template void CPU::runInstructions<CPURV32>(CPURV32 &core);
+    template void CPU::runInstructions<CPURV64>(CPURV64 &core);
 }

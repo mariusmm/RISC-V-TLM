@@ -28,106 +28,12 @@
 #include "Memory.h"
 #include "MemoryInterface.h"
 #include "Performance.h"
+#include "QuantumKeeper.h"
 #include "Registers.h"
 
 namespace riscv_tlm {
 
     typedef enum {RV32, RV64} cpu_types_t;
-
-    /**
-     * @brief Quantum keeper of the CPU: counts instructions in an integer
-     *
-     * The sync points are those of a tlm_quantumkeeper given inc(instruction time) and asked
-     * need_sync() after every instruction, without the sc_time arithmetic and the
-     * sc_time_stamp() call per instruction: the number of instructions to the next sync point
-     * is computed when the local quantum starts.
-     *
-     * The local quantum also ends at the next scheduled activity (a timer deadline, a device
-     * poll): with a plain quantum an interrupt from a timer is taken up to one quantum late,
-     * while this way the event runs at its time and the CPU takes the interrupt at the same
-     * instruction as without temporal decoupling.
-     */
-    class InstructionQuantumKeeper : public tlm_utils::tlm_quantumkeeper {
-    public:
-        explicit InstructionQuantumKeeper(const sc_core::sc_time &instruction_time) :
-                instruction_value(instruction_time.value()) {}
-
-        /**
-         * @brief One instruction ran
-         * @return true when the CPU must synchronise (call sync())
-         */
-        bool tick() { return ++pending >= budget; }
-
-        /**
-         * @brief Simulated time went on outside the quantum (a WFI): count again from now
-         */
-        void restart() { flush(); }
-
-        void inc(const sc_core::sc_time &t) override {
-            m_local_time += t;
-            flush();
-        }
-
-        void set(const sc_core::sc_time &t) override {
-            pending = 0;
-            m_local_time = t;
-            flush();
-        }
-
-        bool need_sync() const override {
-            return sc_core::sc_time_stamp() + localTime() >= m_next_sync_point;
-        }
-
-        void sync() override {
-            flush();
-            tlm_utils::tlm_quantumkeeper::sync();
-        }
-
-        void reset() override {
-            pending = 0;
-            tlm_utils::tlm_quantumkeeper::reset();
-            flush();
-        }
-
-        sc_core::sc_time get_current_time() const override {
-            return sc_core::sc_time_stamp() + localTime();
-        }
-
-        sc_core::sc_time get_local_time() const override { return localTime(); }
-
-    protected:
-        sc_core::sc_time compute_local_quantum() override {
-            sc_core::sc_time quantum = tlm_utils::tlm_quantumkeeper::compute_local_quantum();
-            sc_core::sc_time next_activity = sc_core::sc_time_to_pending_activity();
-            return next_activity < quantum ? next_activity : quantum;
-        }
-
-    private:
-        std::uint64_t instruction_value;   /* time of one instruction, in time-resolution units */
-        std::uint64_t pending = 0;         /* instructions not yet added to m_local_time */
-        std::uint64_t budget = 1;          /* instructions from the last flush to the sync point */
-
-        [[nodiscard]] sc_core::sc_time localTime() const {
-            return m_local_time + sc_core::sc_time::from_value(instruction_value * pending);
-        }
-
-        /**
-         * @brief Add the pending instructions to the local time, and count the instructions
-         *        to the sync point: the first n >= 1 with now + n * instruction >= sync point
-         */
-        void flush() {
-            m_local_time += sc_core::sc_time::from_value(instruction_value * pending);
-            pending = 0;
-            sc_core::sc_time now = sc_core::sc_time_stamp() + m_local_time;
-            if (now >= m_next_sync_point) {
-                budget = 1;
-            } else {
-                std::uint64_t left = (m_next_sync_point - now).value();
-                budget = std::max<std::uint64_t>(1, (left + instruction_value - 1) / instruction_value);
-            }
-        }
-    };
-
 
     class CPU : sc_core::sc_module  {
     public:
@@ -292,35 +198,7 @@ namespace riscv_tlm {
          * handle them run only when there is something to do.
          */
         template<typename Core>
-        [[noreturn]] void runInstructions(Core &core) {
-            auto *regs = core.register_bank;
-            while (true) {
-                /* Process one instruction */
-                core.CPU_step();
-
-                /* Process IRQ (if any) */
-                if (regs->wakeUpPending()) [[unlikely]] {
-                    core.cpu_process_IRQ();
-                }
-
-                /* WFI: no instruction until an interrupt is pending */
-                if (regs->waitForInterruptRequested()) [[unlikely]] {
-                    core.waitForInterrupt();
-                    m_qk->restart();
-                }
-
-                /* Fixed instruction time to 10 ns (i.e. 100 MHz) */
-                if (decoupled) [[likely]] {
-                    /* Temporal decoupling: the CPU runs ahead of simulated time up to one quantum
-                       (or to the next scheduled event) before it lets the other processes run */
-                    if (m_qk->tick()) [[unlikely]] {
-                        m_qk->sync();
-                    }
-                } else {
-                    sc_core::wait(default_time);
-                }
-            }
-        }
+        [[noreturn]] void runInstructions(Core &core);   /* in CPU.cpp, for CPURV32 and CPURV64 */
     };
 
     /**
@@ -462,6 +340,10 @@ namespace riscv_tlm {
         std::uint64_t getStartDumpAddress() override;
         std::uint64_t getEndDumpAddress() override;
     }; // RV64 class
+
+    /* The instruction loop is instantiated in CPU.cpp */
+    extern template void CPU::runInstructions<CPURV32>(CPURV32 &core);
+    extern template void CPU::runInstructions<CPURV64>(CPURV64 &core);
 
 }
 #endif
