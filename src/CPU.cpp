@@ -12,35 +12,16 @@
 
 namespace riscv_tlm {
 
-    namespace {
-        /**
-         * @brief Quantum keeper whose local quantum never goes past the next scheduled activity
-         *
-         * With a plain quantum an interrupt from a timer is taken up to one quantum late. Ending
-         * the quantum at the next event (a timer deadline, a device poll) lets that event run
-         * at its time, so the CPU takes the interrupt at the same instruction as without
-         * temporal decoupling.
-         */
-        class EventBoundedQuantumKeeper : public tlm_utils::tlm_quantumkeeper {
-        protected:
-            sc_core::sc_time compute_local_quantum() override {
-                sc_core::sc_time quantum = tlm_utils::tlm_quantumkeeper::compute_local_quantum();
-                sc_core::sc_time next_activity = sc_core::sc_time_to_pending_activity();
-                return next_activity < quantum ? next_activity : quantum;
-            }
-        };
-    }
-
     SC_HAS_PROCESS(CPU);
 
     CPU::CPU(sc_core::sc_module_name const &name, bool debug) : sc_module(name), instr_bus("instr_bus"), inst(0), default_time(10, sc_core::SC_NS) {
         perf = Performance::getInstance();
         logger = spdlog::get("my_logger");
 
-        /* Temporal decoupling when a global quantum is set (-Q): see CPU_thread. Not in a GDB
+        /* Temporal decoupling when a global quantum is set (-Q): see runInstructions(). Not in a GDB
            session, which runs the instructions outside any SystemC process (no wait() there) */
         decoupled = !debug && tlm::tlm_global_quantum::instance().get() > sc_core::SC_ZERO_TIME;
-        m_qk = new EventBoundedQuantumKeeper();
+        m_qk = new InstructionQuantumKeeper(default_time);
         m_qk->reset();
         mem_intf = nullptr;
         dmi_ptr_valid = false;
@@ -61,13 +42,8 @@ namespace riscv_tlm {
         }
     };
 
-    std::uint32_t CPU::fetchPhysical(std::uint64_t address, std::uint64_t vaddr) {
+    std::uint32_t CPU::fetchBus(std::uint64_t address, std::uint64_t vaddr) {
         std::uint32_t data = 0;
-
-        if (dmi_ptr_valid && address >= dmi_start && address + 4 <= dmi_end + 1) [[likely]] {
-            std::memcpy(&data, dmi_ptr + (address - dmi_start), 4);
-            return data;
-        }
 
         sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
         trans.set_command(tlm::TLM_READ_COMMAND);
@@ -135,30 +111,37 @@ namespace riscv_tlm {
         sc_core::wait(sc_core::sc_time(WFI_TIMEOUT_US, sc_core::SC_US), irq_event);
     }
 
-    [[noreturn]] void CPU::CPU_thread() {
-
+    template<typename Core>
+    [[noreturn]] void CPU::runInstructions(Core &core) {
+        auto *regs = core.register_bank;
         while (true) {
-
             /* Process one instruction */
-            CPU_step();
+            core.CPU_step();
 
             /* Process IRQ (if any) */
-            cpu_process_IRQ();
+            if (regs->wakeUpPending()) [[unlikely]] {
+                core.cpu_process_IRQ();
+            }
 
             /* WFI: no instruction until an interrupt is pending */
-            waitForInterrupt();
+            if (regs->waitForInterruptRequested()) [[unlikely]] {
+                core.waitForInterrupt();
+                m_qk->restart();
+            }
 
             /* Fixed instruction time to 10 ns (i.e. 100 MHz) */
             if (decoupled) [[likely]] {
                 /* Temporal decoupling: the CPU runs ahead of simulated time up to one quantum
                    (or to the next scheduled event) before it lets the other processes run */
-                m_qk->inc(default_time);
-                if (m_qk->need_sync()) {
+                if (m_qk->tick()) [[unlikely]] {
                     m_qk->sync();
                 }
             } else {
                 sc_core::wait(default_time);
             }
-        } // while(1)
-    } // CPU_thread
+        }
+    }
+
+    template void CPU::runInstructions<CPURV32>(CPURV32 &core);
+    template void CPU::runInstructions<CPURV64>(CPURV64 &core);
 }

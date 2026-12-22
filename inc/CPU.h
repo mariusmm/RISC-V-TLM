@@ -12,6 +12,7 @@
 #define SC_INCLUDE_DYNAMIC_PROCESSES
 
 #include <chrono>
+#include <cstring>
 #include "systemc"
 #include "tlm.h"
 #include "tlm_utils/simple_initiator_socket.h"
@@ -28,12 +29,12 @@
 #include "Memory.h"
 #include "MemoryInterface.h"
 #include "Performance.h"
+#include "QuantumKeeper.h"
 #include "Registers.h"
 
 namespace riscv_tlm {
 
     typedef enum {RV32, RV64} cpu_types_t;
-
 
     class CPU : sc_core::sc_module  {
     public:
@@ -81,7 +82,11 @@ namespace riscv_tlm {
         /**
         * @brief CPU main thread
         */
-        [[noreturn]] void CPU_thread();
+        [[noreturn]] void CPU_thread() {
+            while (true) {
+                run();   /* never returns: the loop only tells the compiler so */
+            }
+        }
 
         /**
          * @brief Process and triggers IRQ if all conditions met
@@ -124,7 +129,7 @@ namespace riscv_tlm {
     protected:
         Performance *perf;
         std::shared_ptr<spdlog::logger> logger;
-        tlm_utils::tlm_quantumkeeper *m_qk;
+        InstructionQuantumKeeper *m_qk;
         bool decoupled = false;         /* temporal decoupling (a global quantum is set) */
         Instruction inst;
         sc_core::sc_time default_time;
@@ -167,14 +172,42 @@ namespace riscv_tlm {
          * @param vaddr virtual address of the fetch, for the access-fault tval
          * @throws MemoryTrap instruction access fault if nothing answers at the address
          */
-        std::uint32_t fetchPhysical(std::uint64_t address, std::uint64_t vaddr);
+        std::uint32_t fetchPhysical(std::uint64_t address, std::uint64_t vaddr) {
+            if (dmi_ptr_valid && address >= dmi_start && address + 4 <= dmi_end + 1) [[likely]] {
+                std::uint32_t data;
+                std::memcpy(&data, dmi_ptr + (address - dmi_start), 4);
+                return data;
+            }
+            return fetchBus(address, vaddr);
+        }
+
+        /**
+         * @brief fetchPhysical() outside the DMI region: through the instruction bus
+         */
+        std::uint32_t fetchBus(std::uint64_t address, std::uint64_t vaddr);
+
+        /**
+         * @brief The CPU thread: the instruction loop of the derived class
+         */
+        [[noreturn]] virtual void run() = 0;
+
+        /**
+         * @brief The instruction loop, for each derived class
+         *
+         * Core is the final derived class, so the calls in the loop are direct, not virtual.
+         * The checks for a pending interrupt and for a WFI are inline: the functions that
+         * handle them run only when there is something to do.
+         */
+        template<typename Core>
+        [[noreturn]] void runInstructions(Core &core);   /* in CPU.cpp, for CPURV32 and CPURV64 */
     };
 
     /**
      * @brief RISC_V CPU 32 bits model
      * @param name name of the module
      */
-    class CPURV32 : public CPU {
+    class CPURV32 final : public CPU {
+        friend class CPU;   /* runInstructions() */
     public:
         using BaseType = std::uint32_t;
 
@@ -220,6 +253,8 @@ namespace riscv_tlm {
 
         void waitForInterrupt() override;
 
+        [[noreturn]] void run() override { runInstructions(*this); }
+
         /**
          * @brief callback for IRQ simple socket
          * @param trans transaction to perform (empty)
@@ -243,7 +278,8 @@ namespace riscv_tlm {
      * @brief RISC_V CPU 64 bits model
      * @param name name of the module
      */
-    class CPURV64 : public CPU {
+    class CPURV64 final : public CPU {
+        friend class CPU;   /* runInstructions() */
     public:
         using BaseType = std::uint64_t;
 
@@ -289,6 +325,8 @@ namespace riscv_tlm {
 
         void waitForInterrupt() override;
 
+        [[noreturn]] void run() override { runInstructions(*this); }
+
         /**
          * @brief callback for IRQ simple socket
          * @param trans transaction to perform (empty)
@@ -307,6 +345,10 @@ namespace riscv_tlm {
         std::uint64_t getStartDumpAddress() override;
         std::uint64_t getEndDumpAddress() override;
     }; // RV64 class
+
+    /* The instruction loop is instantiated in CPU.cpp */
+    extern template void CPU::runInstructions<CPURV32>(CPURV32 &core);
+    extern template void CPU::runInstructions<CPURV64>(CPURV64 &core);
 
 }
 #endif

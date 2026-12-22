@@ -29,7 +29,7 @@ namespace riscv_tlm {
     class MMU : public AddressTranslator {
     public:
         MMU(Registers<T> *registers, MemoryInterface *memory) :
-                regs(registers), mem(memory) {
+                AddressTranslator(registers->translationEpoch()), regs(registers), mem(memory) {
             satp = regs->csrPointer(CSR_SATP);
             mstatus = regs->csrPointer(CSR_MSTATUS);
             flush();
@@ -118,6 +118,8 @@ namespace riscv_tlm {
             for (auto &entry : tlb) {
                 entry.valid = false;
             }
+            /* And the pages cached in translateCached() */
+            regs->bumpTranslationEpoch();
         }
 
     private:

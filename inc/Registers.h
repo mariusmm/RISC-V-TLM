@@ -604,6 +604,10 @@ namespace riscv_tlm {
             if (isHpmCsr(csr)) {
                 return;
             }
+            /* satp and mstatus (MPRV, MPP, SUM, MXR) decide how addresses translate */
+            if (csr == CSR_SATP || csr == CSR_MSTATUS || csr == CSR_SSTATUS) {
+                bumpTranslationEpoch();
+            }
             switch (csr) {
                 case CSR_MISA:
                     break;
@@ -734,7 +738,19 @@ namespace riscv_tlm {
         bool hasSupervisor() const { return profile == Profile::Linux; }
         bool hasUser() const { return profile == Profile::Linux; }
         PrivilegeMode getMode() const { return mode; }
-        void setMode(PrivilegeMode new_mode) { mode = new_mode; }
+        void setMode(PrivilegeMode new_mode) {
+            mode = new_mode;
+            bumpTranslationEpoch();
+        }
+
+        /**
+         * @brief Counter that changes whenever an address could translate differently: a write
+         *        to satp or mstatus, a mode change, a trap, an SFENCE.VMA. A translation cached
+         *        under one value is valid while the counter keeps it.
+         */
+        const std::uint64_t *translationEpoch() const { return &translation_epoch; }
+
+        void bumpTranslationEpoch() { translation_epoch++; }
 
         /**
          * @brief Least-privileged implemented mode (the value xRET leaves in MPP)
@@ -836,6 +852,7 @@ namespace riscv_tlm {
         void enterTrap(T cause_code, bool interrupt, T tval) {
             constexpr T interrupt_bit = static_cast<T>(1) << (sizeof(T) * 8 - 1);
             trap_taken = true;
+            bumpTranslationEpoch();   /* the mode and mstatus change */
             T mstatus = CSR[CSR_MSTATUS];
             T deleg = interrupt ? CSR[CSR_MIDELEG] : CSR[CSR_MEDELEG];
             bool to_s = hasSupervisor() && mode != PrivilegeMode::Machine && ((deleg >> cause_code) & 1);
@@ -965,6 +982,11 @@ namespace riscv_tlm {
         void requestWaitForInterrupt() { wfi_requested = true; }
 
         /**
+         * @brief WFI was executed and the CPU thread has not waited yet (the request stays set)
+         */
+        bool waitForInterruptRequested() const { return wfi_requested; }
+
+        /**
          * @brief Read and clear the WFI request
          */
         bool takeWaitForInterrupt() {
@@ -994,6 +1016,7 @@ namespace riscv_tlm {
         T hw_pending = 0;   /* latched device interrupt lines (mip M-level bits) */
         T hw_level = 0;     /* level device interrupt lines */
         bool wfi_requested = false;  /* WFI executed, the CPU thread has not waited yet */
+        std::uint64_t translation_epoch = 1;  /* see translationEpoch() */
 
         /* time CSR: nanoseconds (embedded) or mtime at platform::TIMEBASE_HZ (linux) */
         std::uint64_t timeCounter() const {

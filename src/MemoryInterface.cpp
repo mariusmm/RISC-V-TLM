@@ -64,20 +64,16 @@ namespace riscv_tlm {
     }
 
 /**
- * Access data memory to get data
+ * Access data memory to get data, outside the DMI region (devices, or the RAM before the
+ * DMI pointer is known)
  * @param  addr physical address to access to
  * @param size size of the data to read in bytes
  * @param tval value for mtval/stval if the access faults (the virtual address)
  * @param fault exception cause if nothing answers at the address (load or store access fault)
  * @return data value read
  */
-    std::uint32_t MemoryInterface::readBus(std::uint64_t addr, int size, std::uint64_t tval, std::uint64_t fault) {
+    std::uint32_t MemoryInterface::readBusSlow(std::uint64_t addr, int size, std::uint64_t tval, std::uint64_t fault) {
         std::uint32_t data = 0;
-
-        if (inDmi(addr, size)) [[likely]] {
-            std::memcpy(&data, dmi_ptr + (addr - dmi_start), size);
-            return data;
-        }
 
         transport(tlm::TLM_READ_COMMAND, addr, reinterpret_cast<unsigned char *>(&data), size);
 
@@ -90,18 +86,13 @@ namespace riscv_tlm {
     }
 
 /**
- * @brief Access data memory to write data
+ * @brief Access data memory to write data, outside the DMI region
  * @param addr physical address to access to
  * @param data data to write
  * @param size size of the data to write in bytes
  * @param tval value for mtval/stval if the access faults (the virtual address)
  */
-    void MemoryInterface::writeBus(std::uint64_t addr, std::uint32_t data, int size, std::uint64_t tval) {
-        if (inDmi(addr, size)) [[likely]] {
-            std::memcpy(dmi_ptr + (addr - dmi_start), &data, size);
-            return;
-        }
-
+    void MemoryInterface::writeBusSlow(std::uint64_t addr, std::uint32_t data, int size, std::uint64_t tval) {
         transport(tlm::TLM_WRITE_COMMAND, addr, reinterpret_cast<unsigned char *>(&data), size);
 
         if (trans.is_response_error()) {
