@@ -1,1 +1,1 @@
--P linux -R 64 -F fd
+-P linux -R 64 -F fd -X b,zicond

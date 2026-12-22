@@ -11,6 +11,7 @@
 
 #define SC_INCLUDE_DYNAMIC_PROCESSES
 
+#include "IsaOptions.h"
 #include <iomanip>
 #include <unordered_map>
 
@@ -184,6 +185,7 @@ namespace riscv_tlm {
         D
     };
 
+
 /* 1 ns tick in CYCLE & TIME counters */
 #define TICKS_PER_SECOND (1000000)
 
@@ -269,8 +271,9 @@ namespace riscv_tlm {
         Registers(const Registers &) = delete;
         Registers &operator=(const Registers &) = delete;
 
-        explicit Registers(Profile p = Profile::Embedded, FpExtension fp = FpExtension::None)
-                : profile(p), fp_ext(fp) {
+        explicit Registers(Profile p = Profile::Embedded, FpExtension fp = FpExtension::None,
+                           IsaOptions isa = {})
+                : profile(p), fp_ext(fp), isa_opts(isa) {
             perf = Performance::getInstance();
 
             initCSR();
@@ -290,6 +293,9 @@ namespace riscv_tlm {
             }
             if (hasD()) {
                 CSR[CSR_MISA] |= MISA_D_EXTENSION;
+            }
+            if (isa_opts.b()) {
+                CSR[CSR_MISA] |= MISA_B_EXTENSION;
             }
             setCSR(CSR_MSTATUS, CSR[CSR_MSTATUS]);   /* apply the WARL fields */
 
@@ -742,6 +748,13 @@ namespace riscv_tlm {
         bool hasD() const { return fp_ext == FpExtension::D; }
         FpExtension getFpExtension() const { return fp_ext; }
 
+        /* Optional extensions (-X) */
+        bool hasZba() const { return isa_opts.zba; }
+        bool hasZbb() const { return isa_opts.zbb; }
+        bool hasZbs() const { return isa_opts.zbs; }
+        bool hasZicond() const { return isa_opts.zicond; }
+        const IsaOptions &getIsaOptions() const { return isa_opts; }
+
         /**
          * @brief An FP instruction or FP CSR access can run: F is implemented and mstatus.FS is not Off
          */
@@ -974,6 +987,7 @@ namespace riscv_tlm {
 
         Profile profile;
         FpExtension fp_ext;
+        IsaOptions isa_opts;
         std::array<std::uint64_t, 32> fregs = {{0}};   /* f0-f31 */
         std::uint32_t fcsr = 0;                        /* frm (7:5) and fflags (4:0) */
         PrivilegeMode mode = PrivilegeMode::Machine;

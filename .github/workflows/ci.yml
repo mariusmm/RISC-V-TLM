@@ -198,6 +198,9 @@ jobs:
       - name: Run Timer tests
         if: success() || failure()
         run: ci/run-timer-tests.sh build/RISCV_TLM
+      - name: Run bit-manipulation and Zicond tests
+        if: success() || failure()
+        run: ci/run-bitmanip-tests.sh build/RISCV_TLM
       - name: Run GDB server tests
         if: success() || failure()
         run: ci/run-gdb-tests.sh build/RISCV_TLM
@@ -211,6 +214,7 @@ jobs:
             build/loader/*.log
             build/uart/*.log
             build/timer/*.log
+            build/bitmanip/*.log
             build/gdb/*.log
 
   linux:
@@ -386,6 +390,9 @@ jobs:
       - name: Timer tests
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-timer-tests.sh build/RISCV_TLM
+      - name: Bit-manipulation and Zicond tests
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ci/run-bitmanip-tests.sh build/RISCV_TLM
       - name: GDB server tests
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ci/run-gdb-tests.sh build/RISCV_TLM
@@ -400,6 +407,7 @@ jobs:
             build/loader/*.log
             build/uart/*.log
             build/timer/*.log
+            build/bitmanip/*.log
             build/gdb/*.log
 
   docker:

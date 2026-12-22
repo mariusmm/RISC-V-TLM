@@ -13,10 +13,10 @@
 namespace riscv_tlm {
 
     CPURV64::CPURV64(sc_core::sc_module_name const &name, BaseType PC, bool debug, Profile profile,
-                     std::uint64_t ram_end, FpExtension fp) :
+                     std::uint64_t ram_end, FpExtension fp, IsaOptions isa) :
             CPU(name, debug), INSTR(0) {
 
-        register_bank = new Registers<BaseType>(profile, fp);
+        register_bank = new Registers<BaseType>(profile, fp, isa);
         mem_intf = new MemoryInterface();
         if (decoupled) {
             mem_intf->setQuantumKeeper(m_qk);
@@ -33,6 +33,7 @@ namespace riscv_tlm {
         c_inst = new C_extension<BaseType>(0, register_bank, mem_intf);
         m_inst = new M_extension<BaseType>(0, register_bank, mem_intf);
         a_inst = new A_extension<BaseType>(0, register_bank, mem_intf);
+        b_inst = new B_extension<BaseType>(0, register_bank, mem_intf);
         fp_inst = new FP_extension<BaseType>(0, register_bank, mem_intf);
 
         /* Virtual memory only with S-mode (linux profile) */
@@ -72,6 +73,8 @@ namespace riscv_tlm {
         delete a_inst;
             a_inst = nullptr;
         }
+        delete b_inst;
+        b_inst = nullptr;
         delete fp_inst;
         fp_inst = nullptr;
         delete mmu;
@@ -158,9 +161,15 @@ namespace riscv_tlm {
                                     register_bank->incPC();
                                 }
                             } else {
+                                b_inst->setInstr(INSTR);
                                 fp_inst->setInstr(INSTR);
-                                auto fp_deco = fp_inst->decode();
-                                if (fp_deco != OP_FP_ERROR) {
+                                auto b_deco = b_inst->decode();
+                                auto fp_deco = b_deco == OP_B_ERROR ? fp_inst->decode() : OP_FP_ERROR;
+                                if (b_deco != OP_B_ERROR) {
+                                    if (b_inst->exec_instruction(inst, b_deco)) {
+                                        register_bank->incPC();
+                                    }
+                                } else if (fp_deco != OP_FP_ERROR) {
                                     if (fp_inst->exec_instruction(inst, fp_deco)) {
                                         register_bank->incPC();
                                     }
@@ -168,6 +177,8 @@ namespace riscv_tlm {
                                     if (register_bank->stopsOnTrap()) {
                                         if (!register_bank->hasF() && isFpOpcode(INSTR)) {
                                             std::cout << "Floating-point instruction: enable the FPU with -F f or -F fd" << std::endl;
+                                        } else if (b_inst->decodeAny() != OP_B_ERROR) {
+                                            std::cout << "Bit-manipulation or Zicond instruction: enable it with -X (e.g. -X b,zicond)" << std::endl;
                                         } else {
                                             std::cout << "Extension not implemented yet" << std::endl;
                                         }

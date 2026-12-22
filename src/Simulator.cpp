@@ -10,6 +10,7 @@
 #include "systemc"
 
 #include <algorithm>
+#include <cctype>
 #include <csignal>
 #include <utility>
 #include <vector>
@@ -48,6 +49,8 @@ bool sim_timed_out = false;
 riscv_tlm::Profile profile_opt = riscv_tlm::Profile::Embedded;
 /* Floating-point extensions (-F): none (default), F, or F and D */
 riscv_tlm::FpExtension fp_opt = riscv_tlm::FpExtension::None;
+/* Optional extensions (-X): Zba, Zbb, Zbs (b = the three), Zicond; all off by default */
+riscv_tlm::IsaOptions isa_opt;
 /* Main memory; 0 = the profile default (embedded: 16 MiB at 0, linux: 128 MiB at 0x80000000) */
 std::uint64_t ram_base_opt = 0;
 bool ram_base_set = false;
@@ -99,6 +102,7 @@ public:
 		config.xlen = xlen;
 		config.has_f = fp_opt != riscv_tlm::FpExtension::None;
 		config.has_d = fp_opt == riscv_tlm::FpExtension::D;
+		config.isa = isa_opt;
 		config.ram_base = ram_base;
 		config.ram_size = ram_size;
 		config.bootargs = bootargs_opt;
@@ -165,10 +169,10 @@ public:
 
         if (cpu_type == riscv_tlm::RV32) {
             cpu = new riscv_tlm::CPURV32("cpu", static_cast<std::uint32_t>(start_PC), debug_session, profile_opt,
-                                         ram_base + ram_size, fp_opt);
+                                         ram_base + ram_size, fp_opt, isa_opt);
         } else {
             cpu = new riscv_tlm::CPURV64("cpu", start_PC, debug_session, profile_opt, ram_base + ram_size,
-                                         fp_opt);
+                                         fp_opt, isa_opt);
         }
         if (dtb_set) {
             cpu->setBootArguments(0, dtb_address_opt);
@@ -307,7 +311,7 @@ void process_arguments(int argc, char *argv[]) {
 	debug_session = false;
     cpu_type_opt = riscv_tlm::RV32;
 
-	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:Q:P:F:m:b:l:s:d:A:i:O:g:?")) != -1) {
+	while ((c = getopt(argc, argv, "DTcE:B:L:f:R:H:M:Q:P:F:X:m:b:l:s:d:A:i:O:g:?")) != -1) {
 		switch (c) {
 		case 'D':
 			debug_session = true;
@@ -398,6 +402,38 @@ void process_arguments(int argc, char *argv[]) {
                 exit(EXIT_FAILURE);
             }
             break;
+        case 'X': {
+            /* Comma-separated list; each -X adds to the previous ones */
+            std::string list(optarg);
+            std::size_t start = 0;
+            while (start <= list.size()) {
+                std::size_t end = list.find(',', start);
+                if (end == std::string::npos) {
+                    end = list.size();
+                }
+                std::string ext = list.substr(start, end - start);
+                std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
+                if (ext == "b") {
+                    isa_opt.zba = isa_opt.zbb = isa_opt.zbs = true;
+                } else if (ext == "zba") {
+                    isa_opt.zba = true;
+                } else if (ext == "zbb") {
+                    isa_opt.zbb = true;
+                } else if (ext == "zbs") {
+                    isa_opt.zbs = true;
+                } else if (ext == "zicond") {
+                    isa_opt.zicond = true;
+                } else if (ext == "none") {
+                    isa_opt = riscv_tlm::IsaOptions{};
+                } else {
+                    std::cerr << "Unknown extension '" << ext << "' in -X (use b, zba, zbb, zbs, zicond or none)"
+                              << std::endl;
+                    exit(EXIT_FAILURE);
+                }
+                start = end + 1;
+            }
+            break;
+        }
         case 'M':
             max_time_ns = std::strtoull(optarg, nullptr, 10);
             break;
@@ -469,6 +505,8 @@ void process_arguments(int argc, char *argv[]) {
 					<< "  -P <profile>    embedded (default): M-mode only, for bare metal and RTOS\n"
 					<< "                  linux: M, S and U modes, for operating systems\n"
 					<< "  -F <fp>         floating point: none (default), f (F extension) or fd (F and D)\n"
+					<< "  -X <list>       optional extensions, comma-separated: zba, zbb, zbs (b = the three),\n"
+					<< "                  zicond; none (default) turns them off. E.g. -X b,zicond\n"
 					<< "  -T              dump the signature region at the end\n"
 					<< "  -B <hex>/-E <hex> signature region start/end\n"
 					<< "  -c              console mode: Trace to stdout, no prompt at the end\n"

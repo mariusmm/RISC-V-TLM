@@ -22,6 +22,7 @@
 #include "C_extension.h"
 #include "M_extension.h"
 #include "A_extension.h"
+#include "B_extension.h"
 #include "F_extension.h"
 #include "MMU.h"
 #include "Memory.h"
@@ -185,11 +186,12 @@ namespace riscv_tlm {
          * @param profile embedded (M-mode only) or linux (M/S/U modes, MMU)
          * @param ram_end first address after the main memory: the stack starts below it
          * @param fp floating-point extensions (none, F, or F and D)
+         * @param isa optional extensions: Zba, Zbb, Zbs, Zicond (-X)
          */
         CPURV32(sc_core::sc_module_name const &name, BaseType PC, bool debug,
                 Profile profile = Profile::Embedded,
                 std::uint64_t ram_end = Memory::DEFAULT_BASE + Memory::DEFAULT_SIZE,
-                FpExtension fp = FpExtension::None);
+                FpExtension fp = FpExtension::None, IsaOptions isa = {});
 
         /**
          * @brief Destructor
@@ -204,6 +206,7 @@ namespace riscv_tlm {
         C_extension<BaseType> *c_inst;
         M_extension<BaseType> *m_inst;
         A_extension<BaseType> *a_inst;
+        B_extension<BaseType> *b_inst;
         FP_extension<BaseType> *fp_inst;
         BASE_ISA<BaseType> *base_inst;
         BaseType INSTR;
@@ -252,11 +255,12 @@ namespace riscv_tlm {
          * @param profile embedded (M-mode only) or linux (M/S/U modes, MMU)
          * @param ram_end first address after the main memory: the stack starts below it
          * @param fp floating-point extensions (none, F, or F and D)
+         * @param isa optional extensions: Zba, Zbb, Zbs, Zicond (-X)
          */
         CPURV64(sc_core::sc_module_name const &name, BaseType PC, bool debug,
                 Profile profile = Profile::Embedded,
                 std::uint64_t ram_end = Memory::DEFAULT_BASE + Memory::DEFAULT_SIZE,
-                FpExtension fp = FpExtension::None);
+                FpExtension fp = FpExtension::None, IsaOptions isa = {});
 
         /**
          * @brief Destructor
@@ -271,6 +275,7 @@ namespace riscv_tlm {
         C_extension<BaseType> *c_inst;
         M_extension<BaseType> *m_inst;
         A_extension<BaseType> *a_inst;
+        B_extension<BaseType> *b_inst;
         FP_extension<BaseType> *fp_inst;
         BASE_ISA<BaseType> *base_inst;
         BaseType INSTR;
