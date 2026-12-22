@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "IsaOptions.h"
+
 namespace riscv_tlm {
 
     /**
@@ -20,6 +22,7 @@ namespace riscv_tlm {
         unsigned int xlen = 64;
         bool has_f = false;     /* F extension */
         bool has_d = false;     /* D extension */
+        IsaOptions isa;         /* Zba, Zbb, Zbs, Zicond (-X) */
         std::uint64_t ram_base = 0x80000000;
         std::uint64_t ram_size = 128ULL << 20;
         std::string bootargs;

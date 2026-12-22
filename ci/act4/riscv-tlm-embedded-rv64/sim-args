@@ -1,1 +1,1 @@
--R 64 -F fd
+-R 64 -F fd -X b,zicond

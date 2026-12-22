@@ -2034,7 +2034,9 @@ namespace riscv_tlm {
                         case ANDI_F:
                             return OP_ANDI;
                         case SLLI_F:
-                            return OP_SLLI;
+                            /* imm[11:6] = 0 (shamt[5], RV32 only, is checked when it runs); the
+                               other values are Zbb and Zbs instructions */
+                            return (this->m_instr.to_uint() >> 26) == 0 ? OP_SLLI : OP_ERROR;
                         case SRLI_F:
                             // TODO: Why funct7b is not working?
                             //switch (this->get_funct7b()) {
@@ -2049,6 +2051,10 @@ namespace riscv_tlm {
                     return OP_ERROR;
                 case ADD: {
                     if ( (this->get_funct7() != 0) && (this->get_funct7() != 0b0100000) ) {
+                        return OP_ERROR;
+                    }
+                    /* funct7 = 0100000 only for SUB and SRA (andn, orn and xnor are Zbb) */
+                    if (this->get_funct7() != 0 && this->get_funct3() != ADD_F && this->get_funct3() != SRL_F) {
                         return OP_ERROR;
                     }
                     switch (this->get_funct3()) {
@@ -2146,8 +2152,8 @@ namespace riscv_tlm {
                             return OP_ADDIW;
                             break;
                         case SLLIW_F:
-                            return OP_SLLIW;
-                            break;
+                            /* imm[11:6] = 0; the other values are Zba and Zbb instructions */
+                            return (this->m_instr.to_uint() >> 26) == 0 ? OP_SLLIW : OP_ERROR;
                         case SRLIW_F:
                             switch (this->m_instr.to_uint() >> 26) {
                                 case SRLIW_F7:
@@ -2183,8 +2189,7 @@ namespace riscv_tlm {
                         }
                         break;
                         case SLLW:
-                            return OP_SLLW;
-                            break;
+                            return this->get_funct7() == 0 ? OP_SLLW : OP_ERROR;
                         case SRLW:
                             switch (this->m_instr.to_uint() >> 26) {
                                 case SRLW_F7:
