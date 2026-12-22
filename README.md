@@ -89,11 +89,11 @@ Helper classes:
 * Logging uses [spdlog](https://github.com/gabime/spdlog).
 
 Current performance on an AMD Ryzen 5 7530U:
-* about 39.000.000 instructions / sec running FreeRTOS, and 37.000.000 running Dhrystone;
-* about 26.000.000 instructions / sec booting Linux: OpenSBI and Linux reach `/init` and power off in about 1.3 s.
+* about 60.000.000 instructions / sec running FreeRTOS, and 52.000.000 running Dhrystone;
+* about 38.000.000 instructions / sec booting Linux: OpenSBI and Linux reach `/init` and power off in about 0.8 s.
 
 The CPU runs ahead of the SystemC kernel by up to one quantum (temporal decoupling, see `-Q`). With `-Q 0` it
-synchronises after every instruction, at about 9.000.000 instructions / sec. The nightly CI measures these figures
+synchronises after every instruction, at about 9.500.000 instructions / sec. The nightly CI measures these figures
 (`ci/run-perf.py`, which also runs locally). Older figures: about 3.000.000 instructions / sec on an Intel Core
 i5-5200<span>@</span>2.2Ghz and about 4.500.000 instructions / sec on an Intel Core i7-8550U<span>@</span>1.8Ghz.
 

@@ -101,10 +101,10 @@ namespace riscv_tlm {
         try {
             /* Fetch: translated by the MMU (linux profile). A 32-bit instruction can cross a page */
             std::uint64_t pc = register_bank->getPC();
-            std::uint64_t pa = mmu ? mmu->translate(pc, AccessType::Fetch) : pc;
+            std::uint64_t pa = mmu ? mmu->translateCached(pc, AccessType::Fetch) : pc;
             INSTR = fetchPhysical(pa, pc);
             if (mmu && (INSTR & 0x3) == 0x3 && (pc & 0xFFF) == 0xFFE) {
-                std::uint64_t pa_high = mmu->translate(pc + 2, AccessType::Fetch);
+                std::uint64_t pa_high = mmu->translateCached(pc + 2, AccessType::Fetch);
                 INSTR = (INSTR & 0xFFFF) | (fetchPhysical(pa_high, pc + 2) << 16);
             }
 
