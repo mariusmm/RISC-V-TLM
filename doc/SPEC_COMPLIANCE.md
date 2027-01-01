@@ -13,7 +13,7 @@ The simulator has two profiles, selected with `-P`:
 | | `embedded` (default) | `linux` |
 | --- | --- | --- |
 | Use | bare-metal programs, RTOS (FreeRTOS, Zephyr), tests | OpenSBI and Linux, Zephyr |
-| ISA | RV32IMAC / RV64IMAC + Zicsr + Zifencei; F and D optional (`-F f`, `-F fd`) | the same |
+| ISA | RV32IMAC / RV64IMAC + Zicsr + Zifencei; F and D optional (`-F f`, `-F fd`); Zba, Zbb, Zbs and Zicond optional (`-X`) | the same |
 | Privilege modes | M only | M, S, U |
 | Address translation | none | Sv32 (RV32), Sv39 (RV64) |
 | Main memory | 16 MiB at 0x00000000 | 128 MiB at 0x80000000 |
@@ -21,10 +21,12 @@ The simulator has two profiles, selected with `-P`:
 | End of simulation | `ECALL`, an access at or above 0x90000000, `tohost`, or (without a trap handler) `EBREAK` | power off (test device), `tohost` |
 | `time` CSR | nanoseconds | 10 MHz (the CLINT `mtime`) |
 
-`misa` reports `I`, `M`, `A` and `C`, plus `S` and `U` in the `linux` profile, and `F` (and `D`) with `-F`. `MXL` is 1
+`misa` reports `I`, `M`, `A` and `C`, plus `S` and `U` in the `linux` profile, `F` (and `D`) with `-F`, and `B` when
+Zba, Zbb and Zbs are all enabled (`-X b`). `MXL` is 1
 on RV32 and 2 on RV64. The `linux` profile generates a device tree that describes this platform. The ISA string is
 `rv64imac_zicsr_zifencei` or `rv32imac_zicsr_zifencei`, with `f` or `fd` after `a` when the FPU is enabled
-(`rv64imafdc_zicsr_zifencei`).
+(`rv64imafdc_zicsr_zifencei`), and the multi-letter extensions of `-X` in canonical order
+(`rv64imafdc_zicond_zicsr_zifencei_zba_zbb_zbs` with `-F fd -X b,zicond`). `riscv,isa-extensions` lists the same.
 
 ---
 
@@ -40,7 +42,9 @@ on RV32 and 2 on RV64. The `linux` profile generates a device tree that describe
 | Zifencei | Implemented (`FENCE.I` is a no-op: there is no instruction cache). |
 | Zicntr | `cycle`, `time`, `instret` (and the `h` halves on RV32). `mcycle` counts one cycle per instruction and `minstret` the instructions that retire; both are writable. `time` is nanoseconds (embedded) or the CLINT `mtime` (linux), which is writable. |
 | F, D | Implemented, optional (`-F f`: F, FLEN = 32; `-F fd`: F and D, FLEN = 64). IEEE 754 arithmetic with [Berkeley SoftFloat 3](https://github.com/ucb-bar/berkeley-softfloat-3) (RISC-V specialisation): the five rounding modes (static and dynamic; a reserved mode is an illegal instruction), the five exception flags in `fflags`, the canonical NaN, the RISC-V results of out-of-range and NaN conversions, `FMIN`/`FMAX` as in version 2.2 (minimumNumber/maximumNumber), and NaN-boxing of single-precision values with D. FP loads and stores follow the integer ones: a misaligned address raises an address-misaligned exception. |
-| Q, Zfh, Zfa, V, B, K, ... | Not implemented. |
+| Zba, Zbb, Zbs | Implemented, optional (`-X zba`, `-X zbb`, `-X zbs`, or `-X b` for the three): all the instructions of the three extensions, with the `.uw` and `w` forms on RV64. Each extension can be enabled alone; the encodings of a disabled one are illegal instructions. |
+| Zicond | Implemented, optional (`-X zicond`): `czero.eqz`, `czero.nez`. |
+| Q, Zfh, Zfa, V, Zbc, K, ... | Not implemented. |
 
 ---
 
@@ -143,10 +147,11 @@ current results.
 | --- | --- |
 | riscv-tests (`ci/run-riscv-tests.sh`) | `ui`, `um`, `ua`, `uc`, `mi`, `uf`, `ud` on RV32 and RV64, in both profiles (the FP suites with `-F fd`, and `uf` also with `-F f`). In the `linux` profile also `si` and the virtual-memory (`v`) variants. |
 | Local tests (`ci/riscv-tests/local/`) | privilege modes, delegation, CSR access, MMU, access faults, CLINT (and `WFI`), PLIC, UART, the `mip` read-modify-write |
-| ACT4 (`ci/run-act4.sh`) | the architectural certification tests of riscv-arch-test (`act4` branch) for both profiles, RV32 and RV64, with F and D (`-F fd`), checked against the Sail reference model |
+| ACT4 (`ci/run-act4.sh`) | the architectural certification tests of riscv-arch-test (`act4` branch) for both profiles, RV32 and RV64, with F and D (`-F fd`) and Zba, Zbb, Zbs and Zicond (`-X b,zicond`), checked against the Sail reference model |
 | Loader, UART and Timer tests | ELF and raw loading, boot registers, the generated device tree (checked with `dtc`), UART echo with and without interrupts in both profiles, the `embedded` Timer with 4- and 8-byte accesses (`ci/run-timer-tests.sh`) |
 | Example programs (`ci/run-smoke-tests.sh`) | the programs in `tests/`, including FreeRTOS and Dhrystone |
-| Linux (`ci/linux/`) | OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off. Commands are typed at the `/init` shell, and `sleep 2` takes 2 s of simulated time. The same kernel boots with `-F fd`, and the `/init` `fpu` command uses the D registers in user space. |
+| Bit manipulation (`ci/run-bitmanip-tests.sh`) | every Zba, Zbb, Zbs and Zicond instruction, RV32 and RV64, on edge values and pseudo-random operands, compared with a reference built without the extensions; without `-X` the first one is an illegal instruction |
+| Linux (`ci/linux/`) | OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off. Commands are typed at the `/init` shell, and `sleep 2` takes 2 s of simulated time. The same kernel boots with `-F fd`, and the `/init` `fpu` command uses the D registers in user space; and with `-X b,zicond`, where it lists the extensions in `/proc/cpuinfo` and uses its Zbb string functions. |
 | Zephyr (`ci/run-zephyr-tests.sh`) | Zephyr v4.5.0 samples and kernel and arch tests (threads, timers, semaphores, mutexes, interrupts, UART receive interrupts, FPU sharing, the fatal-error register dump), built for the boards in `zephyr/`: `riscv_tlm_rv32`/`rv64` (`linux` profile) and `riscv_tlm_embedded_rv32`/`rv64` (`embedded` profile) |
 | Linux user space (nightly) | A Buildroot `rv64gc` (hard float) user space (busybox, glibc) boots to `login:` with `-F fd`. `root` logs in, runs commands (including double-precision arithmetic in `awk`), and `poweroff` ends the simulation. |
 | Sanitizers | the suites above on an ASan + UBSan build |

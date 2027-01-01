@@ -2,7 +2,8 @@
 
 CI runs these tests on every pull request (`.github/workflows/ci.yml`). The tables give the results of `master` with
 the F and D extensions (#45), from a local run of every suite with GCC, Clang and ASan + UBSan builds. The three builds
-give the same results. The FP suites run with `-F fd` (F and D); `uf` also passes with `-F f` (F only).
+give the same results. The FP suites run with `-F fd` (F and D); `uf` also passes with `-F f` (F only). The ACT4
+figures and the bit-manipulation tests are from the Zba, Zbb, Zbs and Zicond change (#106, GCC build).
 
 The test suites are pinned in the workflow file:
 - riscv-tests: `61d7d4863db26c864aeeb84c8381b614b762085e`;
@@ -19,7 +20,7 @@ The test suites are pinned in the workflow file:
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi uf ud` + local tests) | 108 | 2 | 138 | 2 |
 | riscv-tests `uf` with `-F f` | 11 | 0 | 11 | 0 |
-| ACT4 (with F and D; no interrupt tests, see below) | 342 | 2 | 387 | 2 |
+| ACT4 (with F, D, Zba, Zbb, Zbs, Zicond; no interrupt tests, see below) | 373 | 2 | 429 | 2 |
 
 Example programs: 6 of 6 (`trace`, `trace2`, `trace3`, `malloc_test`, `dhrystone`, `freertos`). FreeRTOS runs at
 about 7 million instructions per second.
@@ -30,16 +31,19 @@ about 7 million instructions per second.
 | --- | --- | --- | --- | --- |
 | riscv-tests (`ui um ua uc mi si uf ud` + `v` variants of `ui um ua uc uf ud` + local tests) | 196 | 3 | 255 | 3 |
 | riscv-tests `uf` with `-F f` | 11 | 0 | 11 | 0 |
-| ACT4 (with F and D) | 449 | 2 | 498 | 2 |
+| ACT4 (with F, D, Zba, Zbb, Zbs, Zicond) | 480 | 2 | 540 | 2 |
 
 Other tests:
 - loader and device tree: 14 of 14;
 - UART: 8 of 8 (both profiles, polled and with interrupts);
 - Timer (`embedded`): 2 of 2 (RV32, RV64);
+- bit manipulation and Zicond (`ci/run-bitmanip-tests.sh`, `embedded`): RV32 82 416 checks, RV64 121 200 checks, all
+  pass with `-X b,zicond`; without `-X` the first instruction is an illegal instruction (RV32 and RV64);
 - GDB server: 6 of 6 sessions, including the FP registers;
 - Zephyr v4.5.0 (`ci/run-zephyr-tests.sh`, boards `riscv_tlm_rv32` and `riscv_tlm_rv64`): RV32 15 of 15, RV64 16 of 16;
 - Linux (RV64): OpenSBI 1.8.1 and Linux 6.12 boot to `/init` and power off, and the shell test passes; with `-F fd`
-  the kernel uses the FPU and the `fpu` test (D registers in user space, kept across a context switch) passes;
+  the kernel uses the FPU and the `fpu` test (D registers in user space, kept across a context switch) passes; with
+  `-X b,zicond` the kernel lists `zicond`, `zba`, `zbb` and `zbs` in `/proc/cpuinfo` and the `bitmanip` test passes;
 - Linux user space (RV64, nightly): the Buildroot `rv64gc` (hard float) user space boots to `login:` with `-F fd`, and
   the login test passes.
 
@@ -48,8 +52,8 @@ Other tests:
 The current riscv-arch-test framework (ACT4, branch `act4`, commit pinned in `.github/workflows/ci.yml`) generates
 self-checking tests for each configuration in `ci/act4`, with the results expected by the Sail reference model
 (release 0.17.1). A configuration describes the simulator: privileged specification 1.11, RV32/RV64 IMAFDC (Zcd, and
-Zcf on RV32), Zicsr, Zifencei, Zicntr, Zihpm, and in the `linux` profile S, U and Sv32/Sv39. The simulator runs them
-with `-F fd`. `ci/act4/make-configs.py` writes the UDB and
+Zcf on RV32), Zicsr, Zifencei, Zicntr, Zihpm, Zicond, Zba, Zbb, Zbs, and in the `linux` profile S, U and Sv32/Sv39.
+The simulator runs them with `-F fd -X b,zicond`. `ci/act4/make-configs.py` writes the UDB and
 Sail files of the four configurations.
 
 The `embedded` configurations declare no interrupts: the legacy timer (mtime in ns at `0x40004000`) is not a CLINT, so

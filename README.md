@@ -5,7 +5,8 @@
 
 This is another RISC-V ISA simulator, this is coded in SystemC + TLM-2.
 It supports RV32IMAC and RV64IMAC Instruction set (with Zicsr, Zifencei and Zicntr), and optionally the F and D
-floating-point extensions (`-F f` or `-F fd`: RV32GC/RV64GC), in two profiles:
+floating-point extensions (`-F f` or `-F fd`: RV32GC/RV64GC) and the Zba, Zbb, Zbs (B) and Zicond extensions
+(`-X b,zicond`), in two profiles:
 * `embedded` (default): M-mode only, for bare-metal programs and RTOSes such as FreeRTOS;
 * `linux`: M/S/U modes, Sv32/Sv39 virtual memory, CLINT, PLIC and an NS16550A UART. OpenSBI and Linux boot on it, up to
   a Buildroot (busybox) login prompt. See [Linux](#linux).
@@ -73,6 +74,8 @@ Brief description of the modules:
   * FP_extension (`F_extension.h`): Decodes & Executes single and double precision floating point (F and D
     extensions), with [Berkeley SoftFloat 3](https://github.com/ucb-bar/berkeley-softfloat-3) for IEEE 754 rounding
     and exception flags. Optional: `-F`
+  * B_extension: Decodes & Executes the bit-manipulation (Zba, Zbb, Zbs) and integer conditional (Zicond)
+    instructions. Optional: `-X`
 * MMU: Sv32 (RV32) and Sv39 (RV64) address translation, `linux` profile
 * Simulator: Top-level entity that builds & starts the simulation
 * BusCtrl: Address decoder; also the test device (power off and reboot) of the `linux` profile
@@ -137,6 +140,8 @@ Done:
 - [x] RV32IMAC and RV64IMAC, with Zicsr and Zifencei
 - [x] F and D extensions (single and double precision floating point), optional (`-F`), in both profiles: RV32GC and
   RV64GC, a hard-float (`rv64gc`/`lp64d`) Linux user space ([#45](https://github.com/mariusmm/RISC-V-TLM/issues/45))
+- [x] Zba, Zbb, Zbs (B) and Zicond extensions, optional (`-X`), in both profiles
+  ([#106](https://github.com/mariusmm/RISC-V-TLM/issues/106))
 - [x] CSRs as XLEN-wide registers, with access checks (privilege, read-only, counter enables)
 - [x] Privilege modes M, S and U, trap delegation, S-mode CSRs (`linux` profile)
 - [x] Virtual memory: Sv32 and Sv39
@@ -273,6 +278,11 @@ make
 the `embedded` profile `mstatus.FS` starts as Initial, so a bare-metal program can use the FPU at once; with the `linux`
 profile it starts Off, and the firmware and the kernel enable it. Without the FPU an FP instruction is illegal
 
+-X list: optional extensions, comma-separated, with either profile: `zba`, `zbb`, `zbs` (`b` = the three: B, bit
+manipulation) and `zicond` (integer conditional operations); `none` turns them off (the default). E.g. `-X b,zicond`
+for a hart like `rv64gc_zba_zbb_zbs_zicond`. `misa` has the B bit when Zba, Zbb and Zbs are on, and the generated
+device tree lists the extensions. Without them their instructions are illegal, as on an RV32IMAC/RV64IMAC hart
+
 -m MiB: main memory size (default 16 with the embedded profile, 128 with the linux profile)
 
 -b address (hex): main memory base address (default 0 with the embedded profile, 80000000 with the linux profile)
@@ -331,6 +341,12 @@ riscv-none-elf-gcc -O2 -march=rv32imafdc -mabi=ilp32d --specs=nosys.specs prog.c
 build/RISCV_TLM -c -F fd -f prog.elf
 riscv-none-elf-gcc -O2 -march=rv64imafc -mabi=lp64f --specs=nosys.specs prog.c -o prog.elf -lm   # F only
 build/RISCV_TLM -c -R 64 -F f -f prog.elf
+```
+
+Programs built for the bit-manipulation and Zicond extensions run with `-X`:
+```sh
+riscv-none-elf-gcc -O2 -march=rv64imac_zicond_zba_zbb_zbs -mabi=lp64 --specs=nosys.specs prog.c -o prog.elf
+build/RISCV_TLM -c -R 64 -X b,zicond -f prog.elf
 ```
 
 ## Debug
@@ -396,11 +412,12 @@ Every pull request runs `.github/workflows/ci.yml`:
 | --- | --- |
 | Build | GCC and Clang, warnings are errors |
 | riscv-tests | RV32 and RV64 `ui`, `um`, `ua`, `uc`, `mi`, `uf`, `ud` (the FP suites with `-F fd`, and `uf` also with `-F f`), with both profiles; with the linux profile also `si` and the user tests with virtual memory on (`v` environment) (`ci/run-riscv-tests.sh`) |
-| ACT4 | the architectural certification tests of the current riscv-arch-test framework, with Sail as reference model, for both profiles, RV32 and RV64, with F and D (`-F fd`) (`ci/run-act4.sh`, configurations in `ci/act4`; results in `doc/passed_tests.md`). The generated tests are cached; they are generated again, in a few minutes, only when the ACT4 commit, the Sail release, the toolchain or a configuration changes |
+| ACT4 | the architectural certification tests of the current riscv-arch-test framework, with Sail as reference model, for both profiles, RV32 and RV64, with F and D (`-F fd`), Zba, Zbb, Zbs and Zicond (`-X b,zicond`) (`ci/run-act4.sh`, configurations in `ci/act4`; results in `doc/passed_tests.md`). The generated tests are cached; they are generated again, in a few minutes, only when the ACT4 commit, the Sail release, the toolchain or a configuration changes |
 | Example programs | the programs in `tests/` build, run and print the expected output (`ci/run-smoke-tests.sh`) |
 | Timer and UART | the `embedded` Timer, with 4- and 8-byte accesses (`ci/run-timer-tests.sh`), and the UART console, polled and with interrupts, in both profiles (`ci/run-uart-tests.sh`) |
-| Sanitizers | riscv-tests, the loader, UART and Timer tests, and ACT4 (embedded RV32, linux RV64, from the cached tests) on an ASan + UBSan build |
-| Linux boot | OpenSBI and Linux boot to `/init`, which powers off; then commands are typed at its shell (`ci/linux/`) |
+| Bit manipulation | every Zba, Zbb, Zbs and Zicond instruction, RV32 and RV64, on edge values and pseudo-random operands against a reference built without them; and an illegal instruction without `-X` (`ci/run-bitmanip-tests.sh`) |
+| Sanitizers | riscv-tests, the loader, UART, Timer and bit-manipulation tests, and ACT4 (embedded RV32, linux RV64, from the cached tests) on an ASan + UBSan build |
+| Linux boot | OpenSBI and Linux boot to `/init`, which powers off; then commands are typed at its shell, also with `-F fd` and with `-X b,zicond` (`ci/linux/`) |
 | Zephyr | Zephyr samples and kernel and arch tests, built for the boards of both profiles (`riscv_tlm_rv32`/`rv64` and `riscv_tlm_embedded_rv32`/`rv64`), run on the simulator (`ci/run-zephyr-tests.sh`) |
 | RTEMS (separate workflow) | the whole RTEMS testsuite (about 700 tests per BSP) with `rtems-test`: the generic `rv64imafdc` and `rv32imac` BSPs on the `linux` profile, the `riscvtlm64` and `riscvtlm32` variants on the `embedded` profile (`.github/workflows/rtems.yml`, `ci/run-rtems-tests.sh`; the RTEMS toolchain is built once and cached) |
 | Linux user space (nightly, separate workflow) | a Buildroot user space boots to `login:`; root logs in, runs commands and powers off (`ci/linux/login-test.sh`) |
@@ -449,7 +466,8 @@ In the `tests/FreeRTOS/` directory there are the port files (port.c, portmacro.h
 With the `linux` profile the simulator boots OpenSBI and Linux (RV64, Sv39), with or without the FPU (`-F fd`). `ci/linux/build.sh` builds:
 * OpenSBI `fw_jump` (`PLATFORM=generic`), loaded at 0x80000000;
 * Linux (`tinyconfig` plus `ci/linux/kernel.config`), loaded at 0x80200000, with a built-in initramfs. It has FPU support,
-  which it uses only when the device tree lists F and D, so the same kernel runs with and without `-F fd`;
+  which it uses only when the device tree lists F and D, so the same kernel runs with and without `-F fd`; likewise its
+  Zbb string functions are patched in at boot only when the device tree lists Zbb (`-X b,zicond`);
 * a small `/init` (`ci/linux/init.c`, built with the kernel's nolibc for `rv64imac`, so no C library is needed). It prints
   `/proc/cpuinfo` and `/proc/interrupts`, then powers off or, with `tlm.shell` on the kernel command line, runs a small shell
   on the console. Its `fpu` command uses the D registers (run with `-F fd`).

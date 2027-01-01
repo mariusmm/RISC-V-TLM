@@ -31,6 +31,10 @@ implemented_extensions:
   - { name: Zifencei, version: "= 2.0.0" }
   - { name: Zicntr, version: "= 2.0" }
   - { name: Zihpm, version: "= 2.0.0" }
+  - { name: Zicond, version: "= 1.0" }
+  - { name: Zba, version: "= 1.0.0" }
+  - { name: Zbb, version: "= 1.0.0" }
+  - { name: Zbs, version: "= 1.0.0" }
   - { name: Zcf, version: "= 1.0.0" }
   - { name: U, version: "= 1.0.0" }
   - { name: S, version: "= 1.11.0" }

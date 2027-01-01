@@ -26,8 +26,10 @@ CONFIGS = {
 }
 
 # Extensions with a "supported" flag in sail.json that the simulator implements (besides M, A, S, U).
-# F and D are optional in the simulator (-F fd, see sim-args); the tests run with them
-SAIL_SUPPORTED = {"Zicntr", "Zicsr", "Zifencei", "Zihpm", "Zmmul", "Zaamo", "Zalrsc", "Zca", "F", "D", "Zcd"}
+# F and D (-F fd) and Zba, Zbb, Zbs and Zicond (-X b,zicond) are optional in the simulator (see
+# sim-args); the tests run with them
+SAIL_SUPPORTED = {"Zicntr", "Zicsr", "Zifencei", "Zihpm", "Zmmul", "Zaamo", "Zalrsc", "Zca", "F", "D", "Zcd",
+                  "Zba", "Zbb", "Zbs", "Zicond"}
 
 # embedded profile memory map (inc/BusCtrl.h): RAM at 0, Trace at 0x40000000, timer at 0x40004000
 EMBEDDED_RAM = (0x0, 0x1000000)
@@ -172,7 +174,9 @@ def udb(name, xlen, linux):
            "F, version: \"= 2.2.0\"", "D, version: \"= 2.2.0\"",
            "C, version: \"= 2.0\"", "Zca, version: \"= 1.0.0\"", "Zcd, version: \"= 1.0.0\"",
            "Zicsr, version: \"= 2.0\"",
-           "Zifencei, version: \"= 2.0.0\"", "Zicntr, version: \"= 2.0\"", "Zihpm, version: \"= 2.0.0\""]
+           "Zifencei, version: \"= 2.0.0\"", "Zicntr, version: \"= 2.0\"", "Zihpm, version: \"= 2.0.0\"",
+           "Zicond, version: \"= 1.0\"",
+           "Zba, version: \"= 1.0.0\"", "Zbb, version: \"= 1.0.0\"", "Zbs, version: \"= 1.0.0\""]
     if xlen == 32:
         ext += ["Zcf, version: \"= 1.0.0\""]
     if linux:

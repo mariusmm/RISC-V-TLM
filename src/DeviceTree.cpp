@@ -181,8 +181,27 @@ namespace riscv_tlm {
             isa += "d";
             extensions.emplace_back("d");
         }
-        isa += "c_zicsr_zifencei";
-        extensions.insert(extensions.end(), {"c", "zicsr", "zifencei"});
+        isa += "c";
+        extensions.emplace_back("c");
+        /* Multi-letter extensions, by category (Zi*, then Zb*), each alphabetical */
+        std::vector<std::string> multi;
+        if (config.isa.zicond) {
+            multi.emplace_back("zicond");
+        }
+        multi.insert(multi.end(), {"zicsr", "zifencei"});
+        if (config.isa.zba) {
+            multi.emplace_back("zba");
+        }
+        if (config.isa.zbb) {
+            multi.emplace_back("zbb");
+        }
+        if (config.isa.zbs) {
+            multi.emplace_back("zbs");
+        }
+        for (const auto &ext : multi) {
+            isa += "_" + ext;
+        }
+        extensions.insert(extensions.end(), multi.begin(), multi.end());
         fdt.propertyString("riscv,isa", isa);
         fdt.propertyString("riscv,isa-base", rv64 ? "rv64i" : "rv32i");
         fdt.propertyStrings("riscv,isa-extensions", extensions);

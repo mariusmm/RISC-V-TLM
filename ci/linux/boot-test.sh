@@ -5,7 +5,9 @@
 #   2. shell: with "tlm.shell" on the kernel command line, type commands at the /init shell
 #      through the UART (each one after the prompt appears) and check their output;
 #   3. fpu: the same with the FPU (-F fd): the kernel finds F and D in the device tree, and the
-#      /init "fpu" command uses the D registers in user space, also across a sleep.
+#      /init "fpu" command uses the D registers in user space, also across a sleep;
+#   4. bitmanip: the same with Zba, Zbb, Zbs and Zicond (-X b,zicond): the kernel lists them in
+#      /proc/cpuinfo and runs its Zbb string functions (patched in at boot).
 #
 # Usage: ci/linux/boot-test.sh <RISCV_TLM binary> [build directory (default build/linux)]
 # Environment:
@@ -97,5 +99,17 @@ if [ $rc -ne 0 ] || [ -n "$missing" ]; then
     echo "FAIL  fpu (exit code $rc, missing:$missing, see $log)"; status=1
 else
     echo "PASS  fpu ($(grep -a "Total elapsed time" "$log"))"
+fi
+
+# 4. Bit manipulation and Zicond
+log=$DIR/bitmanip.log
+shell_session "$log" "-X b,zicond" "cpuinfo" "echo bit manipulation on" "cat /proc/version" "poweroff"
+missing=$(expect_in "$log" "^isa[[:space:]]+: rv64.*_zicond" "^isa[[:space:]]+: rv64.*_zba" \
+          "^isa[[:space:]]+: rv64.*_zbb" "^isa[[:space:]]+: rv64.*_zbs" "^bit manipulation on" "^Linux version" \
+          "^Power off")
+if [ $rc -ne 0 ] || [ -n "$missing" ]; then
+    echo "FAIL  bitmanip (exit code $rc, missing:$missing, see $log)"; status=1
+else
+    echo "PASS  bitmanip ($(grep -a "Total elapsed time" "$log"))"
 fi
 exit $status
