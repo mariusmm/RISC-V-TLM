@@ -148,8 +148,8 @@ Done:
 - [x] Privilege modes M, S and U, trap delegation, S-mode CSRs (`linux` profile)
 - [x] Virtual memory: Sv32 and Sv39, with Svade ([#110](https://github.com/mariusmm/RISC-V-TLM/issues/110))
 - [x] Misaligned loads and stores in main memory, Zicclsm ([#111](https://github.com/mariusmm/RISC-V-TLM/issues/111))
-- [x] RVA20 (RVA20U64 and RVA20S64) with `-P linux -R 64 -F fd`: see the profile table in
-  [doc/SPEC_COMPLIANCE.md](doc/SPEC_COMPLIANCE.md#7-rva20-profile)
+- [x] Profiles RVI20 (RVI20U32 and RVI20U64, any configuration) and RVA20 (RVA20U64 and RVA20S64, with
+  `-P linux -R 64 -F fd`): see the profile tables in [doc/SPEC_COMPLIANCE.md](doc/SPEC_COMPLIANCE.md#7-risc-v-profiles)
   ([#116](https://github.com/mariusmm/RISC-V-TLM/issues/116))
 - [x] Interrupts: CLINT (timer, software) and PLIC (external, M and S contexts); `WFI` waits for an interrupt
 - [x] Peripherals: debug/trace module similar to ARM's ITM, legacy timer, NS16550A UART, test device (power off)
