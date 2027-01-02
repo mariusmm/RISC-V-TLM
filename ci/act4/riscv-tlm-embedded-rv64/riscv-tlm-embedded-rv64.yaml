@@ -5,8 +5,10 @@
 #
 # Privileged specification 1.11: no menvcfg, senvcfg, mconfigptr, mseccfg or mcountinhibit.
 # F and D are optional in the simulator: the tests run with them (-F fd in sim-args).
-# Not declared: misaligned accesses trap (no Zicclsm); PMP registers exist but do
-# not check accesses (NUM_PMP_ENTRIES 0); hpmcounter3..31 read zero.
+# Zicclsm: misaligned loads and stores work in main memory; AMOs, LR/SC and device accesses
+# still trap. Not declared: PMP registers exist but do not check accesses (NUM_PMP_ENTRIES 0);
+# hpmcounter3..31 read zero; Sstvala, which UDB ties to xtval on hardware breakpoints (there is
+# no trigger module), although xtval is written as Sstvala requires on every other cause.
 # No interrupt tests: the legacy timer (mtime in ns at 0x40004000) is not a CLINT, and Sail
 # cannot model it.
 $schema: config_schema.json#
@@ -35,6 +37,8 @@ implemented_extensions:
   - { name: Zba, version: "= 1.0.0" }
   - { name: Zbb, version: "= 1.0.0" }
   - { name: Zbs, version: "= 1.0.0" }
+  - { name: Zicclsm, version: "= 1.0.0" }
+  - { name: Zihintpause, version: "= 2.0.0" }
   - { name: Sm, version: "= 1.11.0" }
 
 params:
@@ -64,8 +68,10 @@ params:
   MIMPID_IMPLEMENTED: false
   VENDOR_ID_BANK: 0
   VENDOR_ID_OFFSET: 0
-  MISALIGNED_LDST: false
-  MISALIGNED_LDST_EXCEPTION_PRIORITY: high
+  MISALIGNED_LDST: true
+  MISALIGNED_LDST_EXCEPTION_PRIORITY: low
+  MISALIGNED_MAX_ATOMICITY_GRANULE_SIZE: 4096
+  MISALIGNED_SPLIT_STRATEGY: custom
   TRAP_ON_ILLEGAL_WLRL: false
   TRAP_ON_UNIMPLEMENTED_INSTRUCTION: true
   TRAP_ON_RESERVED_INSTRUCTION: true

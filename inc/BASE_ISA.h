@@ -197,6 +197,8 @@ namespace riscv_tlm {
     template<typename T>
     class BASE_ISA : public extension_base<T> {
     public:
+        /** PAUSE (Zihintpause): FENCE with fm = 0, pred = W, succ = 0, rs1 = rd = x0 */
+        static constexpr std::uint32_t PAUSE_INSTRUCTION = 0x0100000F;
 
         /**
          * @brief Constructor, same as base class
@@ -557,10 +559,6 @@ namespace riscv_tlm {
             imm = get_imm_I();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 2) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = static_cast<std::int16_t>(this->mem_intf->readDataMem(mem_addr, 2));
             this->perf->dataMemoryRead();
             this->regs->setValue(rd, data);
@@ -584,10 +582,6 @@ namespace riscv_tlm {
             imm = get_imm_I();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 4) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = static_cast<std::int32_t>(this->mem_intf->readDataMem(mem_addr, 4));
 
             this->perf->dataMemoryRead();
@@ -636,10 +630,6 @@ namespace riscv_tlm {
             imm = get_imm_I();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 2) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data =  static_cast<std::uint16_t>(this->mem_intf->readDataMem(mem_addr, 2));
 
             this->perf->dataMemoryRead();
@@ -664,10 +654,6 @@ namespace riscv_tlm {
             imm = get_imm_I();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 4) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = this->mem_intf->readDataMem(mem_addr, 4);
 
             this->perf->dataMemoryRead();
@@ -696,13 +682,7 @@ namespace riscv_tlm {
             offset = this->regs->getValue(rs1);
             mem_addr = imm + offset;
 
-            if ((mem_addr % 8) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
-            data = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr, 4));
-            std::uint64_t aux = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr + 4, 4));
-            data |= aux << 32;
+            data = this->mem_intf->readDataMem64(mem_addr);
 
             this->perf->dataMemoryRead();
             this->regs->setValue(rd, data);
@@ -726,10 +706,6 @@ namespace riscv_tlm {
             imm = get_imm_S();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 8) != 0) {
-                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = this->regs->getValue(rs2);
 
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. SD: 0x{:x} -> x{:d} + 0x{:x}(@0x{:x})",
@@ -737,8 +713,7 @@ namespace riscv_tlm {
                                           this->regs->getPC(),
                                           rs2, rs1, imm, mem_addr);
 
-            this->mem_intf->writeDataMem(mem_addr, data & 0xFFFFFFFF, 4);
-            this->mem_intf->writeDataMem(mem_addr + 4, data >> 32, 4);
+            this->mem_intf->writeDataMem64(mem_addr, data);
             this->perf->dataMemoryWrite();
 
             return true;
@@ -781,10 +756,6 @@ namespace riscv_tlm {
             imm = get_imm_S();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 2) != 0) {
-                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = this->regs->getValue(rs2);
 
             this->mem_intf->writeDataMem(mem_addr, data, 2);
@@ -810,10 +781,6 @@ namespace riscv_tlm {
             imm = get_imm_S();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 4) != 0) {
-                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = this->regs->getValue(rs2);
 
             this->mem_intf->writeDataMem(mem_addr, data, 4);
@@ -1356,6 +1323,11 @@ namespace riscv_tlm {
 
         bool Exec_FENCE() const {
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. FENCE", sc_core::sc_time_stamp().value(), this->regs->getPC());
+
+            /* PAUSE (Zihintpause, FENCE with pred = W, succ = 0): a hint, nothing to wait for */
+            if (this->m_instr.to_uint() == PAUSE_INSTRUCTION) {
+                return true;
+            }
 
             /* Test programs end with FENCE followed by ECALL: stop the simulation. Only in M-mode
              * (where fetch addresses are physical): an OS in S-mode uses ECALL for SBI calls */

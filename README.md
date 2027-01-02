@@ -66,8 +66,9 @@ Brief description of the modules:
 * Registers: Implements the register file, PC register & CSR registers (including the `mcycle`/`minstret` counters),
   the privilege mode, traps and interrupts
 * Instruction: Decodes instruction type and keeps instruction field
-* BASE_ISA: Executes Base ISA, Zifencei (FENCE.I) and Zicsr. Misaligned loads and stores, compressed ones included,
-  raise address-misaligned exceptions, which the specification allows.
+* BASE_ISA: Executes Base ISA, Zifencei (FENCE.I) and Zicsr. Misaligned loads and stores, compressed and FP ones
+  included, work in main memory (Zicclsm), also across a page boundary; to a device they raise an address-misaligned
+  exception. `PAUSE` (Zihintpause) is a hint
   * C_extension: Decodes & Executes Compressed instructions (C extension)
   * M_extension: Decodes & Executes Multiplication and Division instructions (M extension)
   * A_extension: Decodes & Executes Atomic instructions (A extension)
@@ -76,7 +77,8 @@ Brief description of the modules:
     and exception flags. Optional: `-F`
   * B_extension: Decodes & Executes the bit-manipulation (Zba, Zbb, Zbs) and integer conditional (Zicond)
     instructions. Optional: `-X`
-* MMU: Sv32 (RV32) and Sv39 (RV64) address translation, `linux` profile
+* MMU: Sv32 (RV32) and Sv39 (RV64) address translation, `linux` profile. Svade: a clear A bit, or D bit on a store,
+  raises a page fault; the MMU never writes a PTE
 * Simulator: Top-level entity that builds & starts the simulation
 * BusCtrl: Address decoder; also the test device (power off and reboot) of the `linux` profile
 * Trace: Simple trace peripheral (`embedded` profile)
@@ -144,7 +146,11 @@ Done:
   ([#106](https://github.com/mariusmm/RISC-V-TLM/issues/106))
 - [x] CSRs as XLEN-wide registers, with access checks (privilege, read-only, counter enables)
 - [x] Privilege modes M, S and U, trap delegation, S-mode CSRs (`linux` profile)
-- [x] Virtual memory: Sv32 and Sv39
+- [x] Virtual memory: Sv32 and Sv39, with Svade ([#110](https://github.com/mariusmm/RISC-V-TLM/issues/110))
+- [x] Misaligned loads and stores in main memory, Zicclsm ([#111](https://github.com/mariusmm/RISC-V-TLM/issues/111))
+- [x] RVA20 (RVA20U64 and RVA20S64) with `-P linux -R 64 -F fd`: see the profile table in
+  [doc/SPEC_COMPLIANCE.md](doc/SPEC_COMPLIANCE.md#7-rva20-profile)
+  ([#116](https://github.com/mariusmm/RISC-V-TLM/issues/116))
 - [x] Interrupts: CLINT (timer, software) and PLIC (external, M and S contexts); `WFI` waits for an interrupt
 - [x] Peripherals: debug/trace module similar to ARM's ITM, legacy timer, NS16550A UART, test device (power off)
 - [x] ELF, Intel HEX and raw binary loading; reset PC and boot registers (hart ID, device tree)
@@ -165,7 +171,6 @@ To do:
 - [ ] Zfh, Zfa and the other floating-point extensions
 - [ ] Linux on RV32 (the model supports Sv32; no RV32 kernel and user space in the scripts yet)
 - [ ] PMP checks (the registers exist; the checks are not modelled)
-- [ ] Misaligned loads and stores in hardware or emulated (today they trap, which the specification allows)
 - [ ] Trigger module (`tselect`, `tdata1`–`3`) for hardware breakpoints
 - [ ] More than one hart (SMP)
 - [ ] Improve structure and modules hierarchy

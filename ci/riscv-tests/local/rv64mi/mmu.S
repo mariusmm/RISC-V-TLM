@@ -14,6 +14,7 @@
 #   page 1: page_a  R A (read only)    page 5: page_c  R W (A = D = 0)
 #   page 2: invalid                    page 6: xcode   X A
 #   page 3: page_a  R W U A D          page 7: xcode   X U A
+#   page 8: xcode   X (A = 0)
 # A superpage with a misaligned PPN is mapped at MISALIGNED_VA.
 #
 
@@ -22,6 +23,7 @@
 
 #if __riscv_xlen == 64
 # define STORE_PTE sd
+# define LOAD_PTE ld
 # define PTE_SHIFT 3
 # define TVA 0x40000000
 # define MISALIGNED_VA 0xC0000000
@@ -31,6 +33,7 @@
 RVTEST_RV64M
 #else
 # define STORE_PTE sw
+# define LOAD_PTE lw
 # define PTE_SHIFT 2
 # define TVA 0x00400000
 # define MISALIGNED_VA 0x00800000
@@ -133,6 +136,8 @@ RVTEST_CODE_BEGIN
   SET_PTE(leaf_table, 6)
   MAKE_PTE(t1, t0, PTE_V | PTE_X | PTE_U | PTE_A)
   SET_PTE(leaf_table, 7)
+  MAKE_PTE(t1, t0, PTE_V | PTE_X)
+  SET_PTE(leaf_table, 8)
 
   li t0, 0x1234
   la t1, page_a
@@ -188,17 +193,39 @@ RVTEST_CODE_BEGIN
   li t0, MSTATUS_MXR
   csrc mstatus, t0
 
-  # A store to a page with A = D = 0 sets both bits in the PTE
-  IN_S(12, CAUSE_SUPERVISOR_ECALL, li t6, TVA + 5 * PG; sw a1, 0(t6))
+  # Svade: the MMU does not set A or D, it raises a page fault and leaves the PTE alone.
+  # Page 5 has A = D = 0: a store and a load fault, mtval = the virtual address
+  IN_S(12, CAUSE_STORE_PAGE_FAULT, li t6, TVA + 5 * PG; sw a1, 0(t6))
+  li t0, TVA + 5 * PG
+  bne s2, t0, fail
+  IN_S(20, CAUSE_LOAD_PAGE_FAULT, li t6, TVA + 5 * PG; lw a0, 0(t6))
+  li t0, TVA + 5 * PG
+  bne s2, t0, fail
+  li TESTNUM, 21
   la t0, leaf_table
-#if __riscv_xlen == 64
-  ld t1, (5 << PTE_SHIFT)(t0)
-#else
-  lw t1, (5 << PTE_SHIFT)(t0)
-#endif
+  LOAD_PTE t1, (5 << PTE_SHIFT)(t0)
   andi t1, t1, PTE_A | PTE_D
-  li t0, PTE_A | PTE_D
-  bne t1, t0, fail
+  bnez t1, fail                   # the PTE is unchanged
+  # With A = 1 and D = 0: a load works, a store still faults (also after the load filled the TLB)
+  la t0, page_c
+  MAKE_PTE(t1, t0, PTE_V | PTE_R | PTE_W | PTE_A)
+  SET_PTE(leaf_table, 5)
+  sfence.vma
+  IN_S(22, CAUSE_SUPERVISOR_ECALL, li t6, TVA + 5 * PG; lw a0, 0(t6))
+  IN_S(23, CAUSE_STORE_PAGE_FAULT, li t6, TVA + 5 * PG; sw a1, 0(t6))
+  # With A = D = 1 (as software sets them) the store works
+  la t0, page_c
+  MAKE_PTE(t1, t0, PTE_V | PTE_R | PTE_W | PTE_A | PTE_D)
+  SET_PTE(leaf_table, 5)
+  sfence.vma
+  IN_S(24, CAUSE_SUPERVISOR_ECALL, li t6, TVA + 5 * PG; sw a1, 0(t6))
+  la t0, page_c
+  lw t1, 0(t0)
+  bne t1, a1, fail
+  # A fetch through a PTE with A = 0: instruction page fault
+  IN_S(25, CAUSE_FETCH_PAGE_FAULT, li t6, TVA + 8 * PG; jalr t6)
+  li t0, TVA + 8 * PG
+  bne s2, t0, fail
 
   # Execute from a mapped page
   li a0, 0

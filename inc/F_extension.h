@@ -624,15 +624,10 @@ namespace riscv_tlm {
             const unsigned rs1 = this->get_rs1();
             auto imm = static_cast<signed_T>(static_cast<std::int32_t>(this->m_instr.to_uint()) >> 20);
             unsigned_T mem_addr = static_cast<unsigned_T>(this->regs->getValue(rs1)) + static_cast<unsigned_T>(imm);
-            const unsigned size = dbl ? 8 : 4;
 
-            if ((mem_addr % size) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
-            std::uint64_t data = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr, 4));
+            std::uint64_t data = dbl ? this->mem_intf->readDataMem64(mem_addr)
+                                     : this->mem_intf->readDataMem(mem_addr, 4);
             if (dbl) {
-                data |= static_cast<std::uint64_t>(static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr + 4, 4))) << 32;
                 this->regs->setFRaw(rd, data);
             } else {
                 this->regs->setF32(rd, static_cast<std::uint32_t>(data));
@@ -652,16 +647,12 @@ namespace riscv_tlm {
             /* Sign-extend the 12-bit immediate */
             auto imm = static_cast<signed_T>(static_cast<std::int32_t>(imm_bits << 20) >> 20);
             unsigned_T mem_addr = static_cast<unsigned_T>(this->regs->getValue(rs1)) + static_cast<unsigned_T>(imm);
-            const unsigned size = dbl ? 8 : 4;
 
-            if ((mem_addr % size) != 0) {
-                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             std::uint64_t data = this->regs->getFRaw(rs2);
-            this->mem_intf->writeDataMem(mem_addr, static_cast<std::uint32_t>(data), 4);
             if (dbl) {
-                this->mem_intf->writeDataMem(mem_addr + 4, static_cast<std::uint32_t>(data >> 32), 4);
+                this->mem_intf->writeDataMem64(mem_addr, data);
+            } else {
+                this->mem_intf->writeDataMem(mem_addr, static_cast<std::uint32_t>(data), 4);
             }
             this->perf->dataMemoryWrite();
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. {}: f{:d}(0x{:x}) -> 0x{:x}", sc_core::sc_time_stamp().value(),

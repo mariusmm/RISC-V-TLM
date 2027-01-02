@@ -183,12 +183,13 @@ namespace riscv_tlm {
         }
         isa += "c";
         extensions.emplace_back("c");
-        /* Multi-letter extensions, by category (Zi*, then Zb*), each alphabetical */
-        std::vector<std::string> multi;
+        /* Multi-letter extensions, by category (Zi*, Zb*, Zk*, then Sv*), each alphabetical */
+        std::vector<std::string> multi = {"zicntr"};
         if (config.isa.zicond) {
             multi.emplace_back("zicond");
         }
-        multi.insert(multi.end(), {"zicsr", "zifencei"});
+        /* Zihintpause: PAUSE is a FENCE hint. Zihpm: hpmcounter3..31, read-only zero */
+        multi.insert(multi.end(), {"zicsr", "zifencei", "zihintpause", "zihpm"});
         if (config.isa.zba) {
             multi.emplace_back("zba");
         }
@@ -198,6 +199,9 @@ namespace riscv_tlm {
         if (config.isa.zbs) {
             multi.emplace_back("zbs");
         }
+        /* Zkt: every instruction takes the same time whatever its operands. Svade: page faults
+           on clear A/D bits (the MMU does not set them) */
+        multi.insert(multi.end(), {"zkt", "svade"});
         for (const auto &ext : multi) {
             isa += "_" + ext;
         }

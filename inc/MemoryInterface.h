@@ -192,6 +192,11 @@ namespace riscv_tlm {
          * @param type Load, or Store for the read of an AMO
          */
         std::uint32_t readDataMem(std::uint64_t addr, int size, AccessType type = AccessType::Load) {
+            if ((addr & static_cast<std::uint64_t>(size - 1)) != 0) [[unlikely]] {
+                std::uint32_t value = 0;
+                accessMisaligned(addr, reinterpret_cast<unsigned char *>(&value), size, type);
+                return value;
+            }
             std::uint64_t physical = addr;
             if (translator != nullptr) {
                 physical = translator->translateCached(addr, type);
@@ -206,6 +211,10 @@ namespace riscv_tlm {
          * @brief Data write at a virtual address (translated when an MMU is set)
          */
         void writeDataMem(std::uint64_t addr, std::uint32_t data, int size) {
+            if ((addr & static_cast<std::uint64_t>(size - 1)) != 0) [[unlikely]] {
+                accessMisaligned(addr, reinterpret_cast<unsigned char *>(&data), size, AccessType::Store, true);
+                return;
+            }
             std::uint64_t physical = addr;
             if (translator != nullptr) {
                 physical = translator->translateCached(addr, AccessType::Store);
@@ -214,6 +223,35 @@ namespace riscv_tlm {
                 watchpoints->check(addr, size, false, true);
             }
             writeBus(physical, data, size, addr);
+        }
+
+        /**
+         * @brief 64-bit data read (LD, FLD and their compressed forms)
+         *
+         * Aligned: two 32-bit accesses, as the bus and the devices expect. Misaligned: one
+         * access, so that a page fault on either part leaves no effect.
+         */
+        std::uint64_t readDataMem64(std::uint64_t addr, AccessType type = AccessType::Load) {
+            if ((addr & 7) != 0) [[unlikely]] {
+                std::uint64_t value = 0;
+                accessMisaligned(addr, reinterpret_cast<unsigned char *>(&value), 8, type);
+                return value;
+            }
+            std::uint64_t low = readDataMem(addr, 4, type);
+            std::uint64_t high = readDataMem(addr + 4, 4, type);
+            return low | (high << 32);
+        }
+
+        /**
+         * @brief 64-bit data write (SD, FSD and their compressed forms)
+         */
+        void writeDataMem64(std::uint64_t addr, std::uint64_t data) {
+            if ((addr & 7) != 0) [[unlikely]] {
+                accessMisaligned(addr, reinterpret_cast<unsigned char *>(&data), 8, AccessType::Store, true);
+                return;
+            }
+            writeDataMem(addr, static_cast<std::uint32_t>(data), 4);
+            writeDataMem(addr + 4, static_cast<std::uint32_t>(data >> 32), 4);
         }
 
         /**
@@ -231,6 +269,8 @@ namespace riscv_tlm {
         static constexpr std::uint64_t INSTRUCTION_ACCESS_FAULT = 1;
         static constexpr std::uint64_t LOAD_ACCESS_FAULT = 5;
         static constexpr std::uint64_t STORE_ACCESS_FAULT = 7;
+        static constexpr std::uint64_t LOAD_ADDRESS_MISALIGNED = 4;
+        static constexpr std::uint64_t STORE_ADDRESS_MISALIGNED = 6;
 
         /**
          * @brief Set the MMU (nullptr: no translation, as in the embedded profile)
@@ -255,6 +295,14 @@ namespace riscv_tlm {
         void setQuantumKeeper(tlm_utils::tlm_quantumkeeper *keeper) { quantum_keeper = keeper; }
 
         /**
+         * @brief Main memory (RAM) range: misaligned accesses are supported there only
+         */
+        void setMainMemory(std::uint64_t start, std::uint64_t length) {
+            ram_start = start;
+            ram_length = length;
+        }
+
+        /**
          * @brief SFENCE.VMA: forget cached translations
          */
         void flushTranslations() {
@@ -267,6 +315,8 @@ namespace riscv_tlm {
         AddressTranslator *translator = nullptr;
         Watchpoints *watchpoints = nullptr;
         tlm_utils::tlm_quantumkeeper *quantum_keeper = nullptr;
+        std::uint64_t ram_start = 0;
+        std::uint64_t ram_length = 0;
 
         /* One payload for every bus access: building one per access costs more than the access */
         tlm::tlm_generic_payload trans;
@@ -342,6 +392,17 @@ namespace riscv_tlm {
         }
 
         std::uint32_t readBusSlow(std::uint64_t addr, int size, std::uint64_t tval, std::uint64_t fault);
+
+        /**
+         * @brief Misaligned load or store (Zicclsm), to main memory only
+         *
+         * Both pages are translated before any byte is accessed, so a page fault on either
+         * one (tval = addr) leaves no effect. An access that is not entirely in RAM (see
+         * setMainMemory; a device) raises the address-misaligned exception, as before.
+         * @param bytes the data, little-endian, read into or written from
+         */
+        void accessMisaligned(std::uint64_t addr, unsigned char *bytes, int size, AccessType type,
+                              bool write = false);
         void writeBusSlow(std::uint64_t addr, std::uint32_t data, int size, std::uint64_t tval);
     };
 }
