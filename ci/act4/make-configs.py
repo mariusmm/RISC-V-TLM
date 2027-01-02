@@ -57,8 +57,9 @@ def bits(value, length="xlen"):
     return {"len": length, "value": value}
 
 
-MISALIGNED_TRAPS = {"load_store": {"Some": "AlignmentException"}, "vector": {"None": None},
-                    "amo": {"Some": "AlignmentException"}, "lrsc": {"Some": "AlignmentException"}}
+# Zicclsm: misaligned loads and stores work in main memory; AMOs and LR/SC still trap
+MISALIGNED = {"load_store": {"None": None}, "vector": {"None": None},
+              "amo": {"Some": "AlignmentException"}, "lrsc": {"Some": "AlignmentException"}}
 
 
 def region(base, size, io):
@@ -68,7 +69,9 @@ def region(base, size, io):
             "mem_type": "IOMemory" if io else "MainMemory", "cacheable": not io, "coherent": not io,
             "executable": not io, "readable": True, "writable": True,
             "read_idempotent": not io, "write_idempotent": not io,
-            "misaligned_exceptions": {"load_store": {"Some": "AlignmentException"}, "vector": {"None": None},
+            # Misaligned loads and stores to a device still trap (src/MemoryInterface.cpp)
+            "misaligned_exceptions": {"load_store": {"Some": "AlignmentException"} if io else {"None": None},
+                                      "vector": {"None": None},
                                       "amo": "AlignmentException", "lrsc": "AlignmentException"},
             "atomic_support": "AMONone" if io else "AMOArithmetic",
             "misaligned_atomicity_granule_size_exp": 0,
@@ -115,11 +118,16 @@ def sail(cfg, xlen, linux):
     mem["physaddr_bits"] = 56 if xlen == 64 else (34 if linux else 32)
     mem["asidlen"] = 0
     mem["pmp"].update({"count": 0, "usable_count": 0, "grain": 0})
-    mem["misaligned"]["exceptions"] = MISALIGNED_TRAPS
-    mem["misaligned"]["default_allowed_within_exp"] = 0
+    mem["misaligned"]["exceptions"] = MISALIGNED
+    # One access within a page; an access that crosses pages translates both before either
+    # part is done, so a fault on either leaves no effect
+    mem["misaligned"]["default_allowed_within_exp"] = 12
+    mem["misaligned"]["order_decreasing"] = False
+    mem["misaligned"]["byte_by_byte"] = False
     if linux:
         for r in mem["regions"]:
-            r["attributes"]["misaligned_exceptions"] = region(0, 0, False)["attributes"]["misaligned_exceptions"]
+            io = r["attributes"]["mem_type"] == "IOMemory"
+            r["attributes"]["misaligned_exceptions"] = region(0, 0, io)["attributes"]["misaligned_exceptions"]
     else:
         # Sail's own CLINT and interrupt generator (ACT needs them) stay at the QEMU addresses,
         # in an IO region where the embedded profile has nothing
@@ -157,7 +165,9 @@ def sail(cfg, xlen, linux):
     ext["Sv39"]["supported"] = linux and xlen == 64
     ext["Svbare"]["supported"] = linux
     ext["Svbare"]["sfence_vma_illegal_if_svbare_only"] = True
-    ext["Svadu"]["supported"] = linux        # the page table walker sets A and D
+    # Svade: a page fault when A = 0, or D = 0 on a store; the page table walker writes no PTE
+    ext["Svade"]["supported"] = linux
+    ext["Svadu"]["supported"] = False
     cfg["$schema"] = re.sub(r"/download/[^/]+/", f"/download/{SAIL_VERSION}/", cfg["$schema"])
     return cfg
 
@@ -176,7 +186,8 @@ def udb(name, xlen, linux):
            "Zicsr, version: \"= 2.0\"",
            "Zifencei, version: \"= 2.0.0\"", "Zicntr, version: \"= 2.0\"", "Zihpm, version: \"= 2.0.0\"",
            "Zicond, version: \"= 1.0\"",
-           "Zba, version: \"= 1.0.0\"", "Zbb, version: \"= 1.0.0\"", "Zbs, version: \"= 1.0.0\""]
+           "Zba, version: \"= 1.0.0\"", "Zbb, version: \"= 1.0.0\"", "Zbs, version: \"= 1.0.0\"",
+           "Zicclsm, version: \"= 1.0.0\"", "Zihintpause, version: \"= 2.0.0\""]
     if xlen == 32:
         ext += ["Zcf, version: \"= 1.0.0\""]
     if linux:
@@ -212,8 +223,10 @@ def udb(name, xlen, linux):
         "MIMPID_IMPLEMENTED": "false",
         "VENDOR_ID_BANK": "0",
         "VENDOR_ID_OFFSET": "0",
-        "MISALIGNED_LDST": "false",
-        "MISALIGNED_LDST_EXCEPTION_PRIORITY": "high",
+        "MISALIGNED_LDST": "true",
+        "MISALIGNED_LDST_EXCEPTION_PRIORITY": "low",
+        "MISALIGNED_MAX_ATOMICITY_GRANULE_SIZE": "4096",
+        "MISALIGNED_SPLIT_STRATEGY": "custom",
         "TRAP_ON_ILLEGAL_WLRL": "false",
         "TRAP_ON_UNIMPLEMENTED_INSTRUCTION": "true",
         "TRAP_ON_RESERVED_INSTRUCTION": "true",
@@ -288,12 +301,14 @@ def udb(name, xlen, linux):
         "#",
         "# Privileged specification 1.11: no menvcfg, senvcfg, mconfigptr, mseccfg or mcountinhibit.",
         "# F and D are optional in the simulator: the tests run with them (-F fd in sim-args).",
-        "# Not declared: misaligned accesses trap (no Zicclsm); PMP registers exist but do",
-        "# not check accesses (NUM_PMP_ENTRIES 0); hpmcounter3..31 read zero.",
+        "# Zicclsm: misaligned loads and stores work in main memory; AMOs, LR/SC and device accesses",
+        "# still trap. Not declared: PMP registers exist but do not check accesses (NUM_PMP_ENTRIES 0);",
+        "# hpmcounter3..31 read zero; Sstvala, which UDB ties to xtval on hardware breakpoints (there is",
+        "# no trigger module), although xtval is written as Sstvala requires on every other cause.",
     ]
     if linux:
-        lines += ["# The page table walker sets A and D itself: Svadu behaviour, which UDB defines only from",
-                  "# Sm 1.12 (Svadu is on in sail.json)."]
+        lines += ["# Svade: the page table walker raises a page fault when A, or D on a store, is clear. UDB",
+                  "# defines Svade only from Sm 1.12, so it is declared only in sail.json."]
     else:
         lines += ["# No interrupt tests: the legacy timer (mtime in ns at 0x40004000) is not a CLINT, and Sail",
                   "# cannot model it."]

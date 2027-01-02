@@ -181,6 +181,7 @@ public:
 		Bus = new riscv_tlm::BusCtrl("BusCtrl");
 		/* The legacy "any access at 0x90000000 or above ends the run" only in the embedded profile */
 		Bus->setMemoryMap(ram_base, ram_size, !linux_profile);
+		cpu->mem_intf->setMainMemory(ram_base, ram_size);
 		if (tohost_enabled) {
 			Bus->setToHost(tohost_address);
 		}

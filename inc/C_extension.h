@@ -654,10 +654,6 @@ namespace riscv_tlm {
             imm = static_cast<std::uint32_t>(get_imm_LWSP());
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 4) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = static_cast<std::int32_t>(this->mem_intf->readDataMem(mem_addr, 4));
 
             this->perf->dataMemoryRead();
@@ -738,10 +734,6 @@ namespace riscv_tlm {
             imm = static_cast<std::int32_t>(get_imm_CSS());
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 4) != 0) {
-                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = this->regs->getValue(rs2);
 
             this->mem_intf->writeDataMem(mem_addr, data, 4);
@@ -975,10 +967,6 @@ namespace riscv_tlm {
             imm = get_imm_CSDSP();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 8) != 0) {
-                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = this->regs->getValue(rs2);
 
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SDSP: 0x{:x} -> x{:d} + 0x{:x}(@0x{:x})",
@@ -986,8 +974,7 @@ namespace riscv_tlm {
                                           this->regs->getPC(),
                                           rs2, rs1, imm, mem_addr);
 
-            this->mem_intf->writeDataMem(mem_addr, data & 0xFFFFFFFF, 4);
-            this->mem_intf->writeDataMem(mem_addr + 4, data >> 32, 4);
+            this->mem_intf->writeDataMem64(mem_addr, data);
             this->perf->dataMemoryWrite();
 
             return true;
@@ -1118,10 +1105,6 @@ namespace riscv_tlm {
             imm = get_imm_L();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 4) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = static_cast<std::int32_t>(this->mem_intf->readDataMem(mem_addr, 4));
 
             this->perf->dataMemoryRead();
@@ -1145,13 +1128,7 @@ namespace riscv_tlm {
             imm = get_imm_CL();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 8) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
-            data = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr, 4));
-            std::uint64_t aux = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr + 4, 4));
-            data |= aux << 32;
+            data = this->mem_intf->readDataMem64(mem_addr);
 
             this->perf->dataMemoryRead();
             this->regs->setValue(rd, data);
@@ -1175,10 +1152,6 @@ namespace riscv_tlm {
             imm = get_imm_CL();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 8) != 0) {
-                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = this->regs->getValue(rs2);
 
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.SD: 0x{:x} -> x{:d} + 0x{:x}(@0x{:x})",
@@ -1186,8 +1159,7 @@ namespace riscv_tlm {
                                           this->regs->getPC(),
                                           rs2, rs1, imm, mem_addr);
 
-            this->mem_intf->writeDataMem(mem_addr, data & 0xFFFFFFFF, 4);
-            this->mem_intf->writeDataMem(mem_addr + 4, data >> 32, 4);
+            this->mem_intf->writeDataMem64(mem_addr, data);
             this->perf->dataMemoryWrite();
 
             return true;
@@ -1204,10 +1176,6 @@ namespace riscv_tlm {
             imm = get_imm_L();
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 4) != 0) {
-                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             data = this->regs->getValue(rs2);
 
             this->mem_intf->writeDataMem(mem_addr, data, 4);
@@ -1231,14 +1199,9 @@ namespace riscv_tlm {
                 return this->NOP();
             }
             unsigned_T mem_addr = static_cast<unsigned_T>(this->regs->getValue(rs1)) + imm;
-            const unsigned size = dbl ? 8 : 4;
-            if ((mem_addr % size) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
-            std::uint64_t data = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr, 4));
+            std::uint64_t data = dbl ? this->mem_intf->readDataMem64(mem_addr)
+                                     : this->mem_intf->readDataMem(mem_addr, 4);
             if (dbl) {
-                data |= static_cast<std::uint64_t>(static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr + 4, 4))) << 32;
                 this->regs->setFRaw(rd, data);
             } else {
                 this->regs->setF32(rd, static_cast<std::uint32_t>(data));
@@ -1257,15 +1220,11 @@ namespace riscv_tlm {
                 return this->NOP();
             }
             unsigned_T mem_addr = static_cast<unsigned_T>(this->regs->getValue(rs1)) + imm;
-            const unsigned size = dbl ? 8 : 4;
-            if ((mem_addr % size) != 0) {
-                this->RaiseException(Exception_cause::STORE_AMO_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
             std::uint64_t data = this->regs->getFRaw(rs2);
-            this->mem_intf->writeDataMem(mem_addr, static_cast<std::uint32_t>(data), 4);
             if (dbl) {
-                this->mem_intf->writeDataMem(mem_addr + 4, static_cast<std::uint32_t>(data >> 32), 4);
+                this->mem_intf->writeDataMem64(mem_addr, data);
+            } else {
+                this->mem_intf->writeDataMem(mem_addr, static_cast<std::uint32_t>(data), 4);
             }
             this->perf->dataMemoryWrite();
             RISCV_TLM_DEBUG(this->logger, "{} ns. PC: 0x{:x}. C.FS{}: f{:d}(0x{:x}) -> 0x{:x}", sc_core::sc_time_stamp().value(),
@@ -1278,7 +1237,6 @@ namespace riscv_tlm {
             unsigned int rd, rs1;
             unsigned_T imm;
             std::uint64_t data;
-            std::uint64_t aux;
 
             rd = this->get_rd();
             rs1 = 2;
@@ -1290,13 +1248,7 @@ namespace riscv_tlm {
             }
 
             mem_addr = imm + this->regs->getValue(rs1);
-            if ((mem_addr % 8) != 0) {
-                this->RaiseException(Exception_cause::LOAD_ADDR_MISALIGN, static_cast<std::uint64_t>(mem_addr));
-                return false;
-            }
-            data  = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr, 4));
-            aux = static_cast<std::uint32_t>(this->mem_intf->readDataMem(mem_addr + 4, 4));
-            data |= aux << 32;
+            data = this->mem_intf->readDataMem64(mem_addr);
 
             this->perf->dataMemoryRead();
             this->regs->setValue(rd, data);

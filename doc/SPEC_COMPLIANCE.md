@@ -24,9 +24,11 @@ The simulator has two profiles, selected with `-P`:
 `misa` reports `I`, `M`, `A` and `C`, plus `S` and `U` in the `linux` profile, `F` (and `D`) with `-F`, and `B` when
 Zba, Zbb and Zbs are all enabled (`-X b`). `MXL` is 1
 on RV32 and 2 on RV64. The `linux` profile generates a device tree that describes this platform. The ISA string is
-`rv64imac_zicsr_zifencei` or `rv32imac_zicsr_zifencei`, with `f` or `fd` after `a` when the FPU is enabled
-(`rv64imafdc_zicsr_zifencei`), and the multi-letter extensions of `-X` in canonical order
-(`rv64imafdc_zicond_zicsr_zifencei_zba_zbb_zbs` with `-F fd -X b,zicond`). `riscv,isa-extensions` lists the same.
+`rv64imac_zicntr_zicsr_zifencei_zihintpause_zihpm_zkt_svade` (or `rv32imac_...`), with `f` or `fd` after `a` when
+the FPU is enabled, and the multi-letter extensions of `-X` in canonical order
+(`rv64imafdc_zicntr_zicond_zicsr_zifencei_zihintpause_zihpm_zba_zbb_zbs_zkt_svade` with `-F fd -X b,zicond`).
+`riscv,isa-extensions` lists the same. See [RVA20 profile](#7-rva20-profile) for the extensions that are properties of
+the platform.
 
 ---
 
@@ -34,14 +36,16 @@ on RV32 and 2 on RV64. The `linux` profile generates a device tree that describe
 
 | Extension | Status |
 | --- | --- |
-| RV32I / RV64I | Implemented. `FENCE` is a no-op (one hart, in-order memory). |
+| RV32I / RV64I | Implemented. `FENCE` is a no-op (one hart, in-order memory). Misaligned loads and stores work in main memory (Zicclsm), also across a page boundary: both pages are translated first, so a page fault on either (`xtval` = the misaligned address) leaves no effect. A misaligned access to a device raises an address-misaligned exception. |
+| Zihintpause | `PAUSE` is a hint, executed as a `FENCE` (a no-op). |
+| Zkt | Every instruction takes the same simulated time whatever its operands. |
 | M | Implemented, including the division corner cases (by zero, `INT_MIN / -1`, `DIVW`/`REMW` overflow). |
 | A | Implemented: `LR`/`SC` and the AMOs, 32-bit and 64-bit (`.D` on RV64). `aq`/`rl` are accepted (one hart). Misaligned AMOs raise an address-misaligned exception. |
 | C | Implemented. The floating-point loads and stores need the FPU: `C.FLD`, `C.FSD`, `C.FLDSP`, `C.FSDSP` (Zcd) with D, and on RV32 `C.FLW`, `C.FSW`, `C.FLWSP`, `C.FSWSP` (Zcf) with F; otherwise they are illegal instructions. |
 | Zicsr | Implemented. `CSRRS`/`CSRRC` with `rs1 = x0` (or a zero immediate) do not write the CSR. On `mip`/`sip`, the set and clear forms modify only the software-writable bits. |
 | Zifencei | Implemented (`FENCE.I` is a no-op: there is no instruction cache). |
 | Zicntr | `cycle`, `time`, `instret` (and the `h` halves on RV32). `mcycle` counts one cycle per instruction and `minstret` the instructions that retire; both are writable. `time` is nanoseconds (embedded) or the CLINT `mtime` (linux), which is writable. |
-| F, D | Implemented, optional (`-F f`: F, FLEN = 32; `-F fd`: F and D, FLEN = 64). IEEE 754 arithmetic with [Berkeley SoftFloat 3](https://github.com/ucb-bar/berkeley-softfloat-3) (RISC-V specialisation): the five rounding modes (static and dynamic; a reserved mode is an illegal instruction), the five exception flags in `fflags`, the canonical NaN, the RISC-V results of out-of-range and NaN conversions, `FMIN`/`FMAX` as in version 2.2 (minimumNumber/maximumNumber), and NaN-boxing of single-precision values with D. FP loads and stores follow the integer ones: a misaligned address raises an address-misaligned exception. |
+| F, D | Implemented, optional (`-F f`: F, FLEN = 32; `-F fd`: F and D, FLEN = 64). IEEE 754 arithmetic with [Berkeley SoftFloat 3](https://github.com/ucb-bar/berkeley-softfloat-3) (RISC-V specialisation): the five rounding modes (static and dynamic; a reserved mode is an illegal instruction), the five exception flags in `fflags`, the canonical NaN, the RISC-V results of out-of-range and NaN conversions, `FMIN`/`FMAX` as in version 2.2 (minimumNumber/maximumNumber), and NaN-boxing of single-precision values with D. FP loads and stores follow the integer ones, misaligned ones included. |
 | Zba, Zbb, Zbs | Implemented, optional (`-X zba`, `-X zbb`, `-X zbs`, or `-X b` for the three): all the instructions of the three extensions, with the `.uw` and `w` forms on RV64. Each extension can be enabled alone; the encodings of a disabled one are illegal instructions. |
 | Zicond | Implemented, optional (`-X zicond`): `czero.eqz`, `czero.nez`. |
 | Q, Zfh, Zfa, V, Zbc, K, ... | Not implemented. |
@@ -75,14 +79,15 @@ on RV32 and 2 on RV64. The `linux` profile generates a device tree that describe
   current mode, or writing a read-only CSR.
 - The counters are also checked against `mcounteren` and `scounteren`, and `satp` against `mstatus.TVM`.
 - Fields are WARL: an illegal value keeps the field legal.
-- `mhpmcounter3`–`31` and `mhpmevent3`–`31` read as zero.
+- `mhpmcounter3`–`31` and `mhpmevent3`–`31` read as zero, and so do `hpmcounter3`–`31` (Zihpm).
 - PMP: `pmpcfg*` and `pmpaddr*` can be read and written, but **the checks are not modelled**. Every access is allowed,
   as with PMP disabled in M-mode.
 
 ### 3.3 Virtual memory
 - Sv32 (RV32) and Sv39 (RV64), with megapages and gigapages.
-- The `A` and `D` bits are set by hardware when a page is accessed or written, which the privileged specification
-  allows.
+- Svade: an access through a leaf PTE with `A` = 0, or a store with `D` = 0, raises the page fault of the access
+  (instruction, load or store/AMO). The MMU never writes a PTE: software sets `A` and `D` (Linux does, in its
+  page-fault handler). Svadu (hardware update) is not implemented.
 - `SFENCE.VMA` flushes every translation, whatever the address and ASID operands.
 - Page faults set `stval`/`mtval` to the faulting virtual address. A 32-bit instruction that crosses a page boundary is
   translated page by page.
@@ -126,7 +131,6 @@ and CI fails if one of them starts to pass without being removed from the list.
 
 | Deviation | Profiles | Tests |
 | --- | --- | --- |
-| Misaligned loads and stores raise address-misaligned exceptions. The specification allows this, but the tests expect hardware support or emulation. | both | `rv*ui-p-ma_data`, `rv*ui-v-ma_data` |
 | No trigger module (`tselect`, `tdata1`–`3`) | both | `rv*mi-p-breakpoint` |
 | Interrupt priority with `mideleg`: the M-level and the delegated interrupt are taken in a different order than in the reference run. The tests depend on interrupt timing (Sail itself fails the final ELF); not investigated further (#84) | `linux` | ACT4 `Interrupts_Sm_priority_mideleg_S`, `_U` |
 | `mie.MTIE` and `mie.MEIE` are writable (the legacy timer and the UART interrupts exist), but the ACT4 configuration cannot declare them: Sail expects a CLINT `mtime`, and the tests a way to raise the external interrupt | `embedded` | ACT4 `Sm_mcsr_access`, `Sm_mcsr_walk-01` |
@@ -155,3 +159,33 @@ current results.
 | Zephyr (`ci/run-zephyr-tests.sh`) | Zephyr v4.5.0 samples and kernel and arch tests (threads, timers, semaphores, mutexes, interrupts, UART receive interrupts, FPU sharing, the fatal-error register dump), built for the boards in `zephyr/`: `riscv_tlm_rv32`/`rv64` (`linux` profile) and `riscv_tlm_embedded_rv32`/`rv64` (`embedded` profile) |
 | Linux user space (nightly) | A Buildroot `rv64gc` (hard float) user space (busybox, glibc) boots to `login:` with `-F fd`. `root` logs in, runs commands (including double-precision arithmetic in `awk`), and `poweroff` ends the simulation. |
 | Sanitizers | the suites above on an ASan + UBSan build |
+
+---
+
+## 7. RVA20 profile
+
+The `linux` profile on RV64 with `-F fd` (`RISCV_TLM -P linux -R 64 -F fd`) implements every mandatory extension of
+RVA20U64 and RVA20S64. RVA22 needs more: #107 and #112 to #115.
+
+| Extension | RVA20 | State | Test |
+| --- | --- | --- | --- |
+| RV64I, M, A, C | U64 | implemented | riscv-tests `ui`, `um`, `ua`, `uc`; ACT4 |
+| F, D | U64 | implemented, with `-F fd` | riscv-tests `uf`, `ud`; ACT4 |
+| Zicsr, Zicntr | U64 | implemented | ACT4; local `csr_access`, `csrrs_csrrc` |
+| Zihpm (optional) | U64 | `hpmcounter3`–`31` read zero | local `hints` |
+| Ziccif | U64 | met: instructions are fetched from main memory, each in one access | all of them |
+| Ziccrse | U64 | met: one hart, so an `LR`/`SC` sequence always succeeds | riscv-tests `ua`; ACT4 |
+| Ziccamoa | U64 | met: every AMO works on main memory | riscv-tests `ua`; local `amo_extra`; ACT4 |
+| Za128rs | U64 | met: the reservation is the single `LR` address | riscv-tests `ua`; ACT4 |
+| Zicclsm | U64 | implemented (#111) | riscv-tests `ma_data` (`p` and `v`); local `misaligned`; ACT4 |
+| Zifencei | S64 | implemented | riscv-tests `fence_i`; ACT4 |
+| Ss1p11 | S64 | privileged architecture 1.11 | riscv-tests `mi`, `si`; ACT4 |
+| Svbare, Sv39 | S64 | implemented | riscv-tests `v` variants; local `mmu`; ACT4 |
+| Svade | S64 | implemented (#110) | local `mmu`; ACT4 (`linux` configurations) |
+| Ssccptr | S64 | met: the page table walker reads main memory | local `mmu` |
+| Sstvecd | S64 | met: `stvec` Direct with any 4-byte-aligned base | ACT4 |
+| Sstvala | S64 | met: `stval`/`mtval` get the address on page, access and misaligned faults, and the instruction (16 bits, zero-extended, for a compressed one) on an illegal-instruction exception | local `hints`, `mmu`, `misaligned`; ACT4 checks `xtval` on every trap (Sstvala itself is not declared to ACT4: its UDB definition also needs `xtval` on hardware breakpoints, and there is no trigger module) |
+| Sv48 (optional) | S64 | not implemented | |
+
+Sscounterenw (RVA22) is met while every HPM counter is read-only zero.
+

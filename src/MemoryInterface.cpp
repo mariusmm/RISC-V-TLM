@@ -100,4 +100,73 @@ namespace riscv_tlm {
             throw MemoryTrap{STORE_ACCESS_FAULT, tval};
         }
     }
+
+    void MemoryInterface::accessMisaligned(std::uint64_t addr, unsigned char *bytes, int size, AccessType type,
+                                           bool write) {
+        constexpr std::uint64_t PAGE = 4096;
+        const bool store = write || type == AccessType::Store;
+
+        /* The access in at most two parts, one per page */
+        std::uint64_t first = PAGE - (addr & (PAGE - 1));
+        std::uint64_t length[2] = {std::min<std::uint64_t>(first, static_cast<std::uint64_t>(size)), 0};
+        length[1] = static_cast<std::uint64_t>(size) - length[0];
+        std::uint64_t physical[2] = {addr, addr + length[0]};
+        if (translator != nullptr) {
+            physical[0] = translator->translateCached(addr, type);
+            if (length[1] != 0) {
+                try {
+                    physical[1] = translator->translateCached(addr + length[0], type);
+                } catch (const MemoryTrap &trap) {
+                    /* A fault in the second page: tval is the address of the access */
+                    throw MemoryTrap{trap.cause, addr};
+                }
+            }
+        }
+        if (watchpoints != nullptr) {
+            watchpoints->check(addr, size, !write, store);
+        }
+
+        for (int part = 0; part < 2; ++part) {
+            if (length[part] != 0
+                && (physical[part] - ram_start >= ram_length || length[part] > ram_start + ram_length - physical[part])) {
+                /* Not RAM: a device (a debug read, which has no side effects, answers) or nothing */
+                unsigned char probe = 0;
+                tlm::tlm_generic_payload dbg;
+                dbg.set_command(tlm::TLM_READ_COMMAND);
+                dbg.set_address(physical[part]);
+                dbg.set_data_ptr(&probe);
+                dbg.set_data_length(1);
+                if (data_bus->transport_dbg(dbg) == 0) {
+                    throw MemoryTrap{store ? STORE_ACCESS_FAULT : LOAD_ACCESS_FAULT, addr};
+                }
+                throw MemoryTrap{store ? STORE_ADDRESS_MISALIGNED : LOAD_ADDRESS_MISALIGNED, addr};
+            }
+        }
+
+        unsigned char *data = bytes;
+        for (int part = 0; part < 2; ++part) {
+            const auto count = static_cast<int>(length[part]);
+            if (count == 0) {
+                continue;
+            }
+            if (inDmi(physical[part], count)) {
+                unsigned char *host = dmi_ptr + (physical[part] - dmi_start);
+                if (write) {
+                    std::memcpy(host, data, length[part]);
+                } else {
+                    std::memcpy(data, host, length[part]);
+                }
+            } else {
+                /* The RAM without DMI (the bus refuses it while tohost is watched): byte by byte */
+                for (int i = 0; i < count; ++i) {
+                    if (write) {
+                        writeBusSlow(physical[part] + i, data[i], 1, addr);
+                    } else {
+                        data[i] = static_cast<unsigned char>(readBusSlow(physical[part] + i, 1, addr, LOAD_ACCESS_FAULT));
+                    }
+                }
+            }
+            data += length[part];
+        }
+    }
 }

@@ -139,7 +139,9 @@ namespace riscv_tlm {
             device = uart_socket.operator->();
             device_end = platform::EMBEDDED_UART_BASE + platform::UART_SIZE;
             width = 1;
-        } else if (address - TRACE_MEMORY_ADDRESS < 4) {
+        }
+        /* The Trace peripheral is on both profiles, as in b_transport */
+        if (device == nullptr && address - TRACE_MEMORY_ADDRESS < 4) {
             device = trace_socket.operator->();
             device_end = TRACE_MEMORY_ADDRESS + 4;
             width = 1;

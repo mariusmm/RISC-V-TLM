@@ -21,7 +21,8 @@ namespace riscv_tlm {
      * - Sv32 on RV32 and Sv39 on RV64, with megapages and gigapages.
      * - Permission checks: R/W/X, U, mstatus.SUM and mstatus.MXR. M-mode loads and
      *   stores use the MPP mode when mstatus.MPRV = 1.
-     * - The A and D bits are set by hardware when a page is accessed (or written).
+     * - Svade: an access through a leaf PTE with A = 0, or a store with D = 0, raises a page
+     *   fault; software sets the bits. The MMU never writes a PTE.
      * - Page faults (12 fetch, 13 load, 15 store/AMO) with tval = the virtual address.
      * - A direct-mapped TLB of 4 KiB entries, tagged with satp, flushed by SFENCE.VMA.
      */
@@ -217,13 +218,6 @@ namespace riscv_tlm {
             return pte;
         }
 
-        void writePte(std::uint64_t address, std::uint64_t pte) {
-            mem->writePhysical(address, static_cast<std::uint32_t>(pte), 4);
-            if constexpr (rv64) {
-                mem->writePhysical(address + 4, static_cast<std::uint32_t>(pte >> 32), 4);
-            }
-        }
-
         /**
          * @brief Page-table walk; fills the TLB
          */
@@ -278,10 +272,9 @@ namespace riscv_tlm {
                 throw MemoryTrap{fault, vaddr};
             }
 
-            /* Hardware A/D update */
-            std::uint64_t new_pte = pte | PTE_A | (type == AccessType::Store ? PTE_D : 0);
-            if (new_pte != pte) {
-                writePte(pte_address, new_pte);
+            /* Svade: A and D are not set by hardware */
+            if (!(pte & PTE_A) || (type == AccessType::Store && !(pte & PTE_D))) {
+                throw MemoryTrap{fault, vaddr};
             }
 
             /* The 4 KiB page inside a superpage takes its low PPN bits from the VPN */
@@ -293,7 +286,7 @@ namespace riscv_tlm {
             entry.vpn = vpn;
             entry.ppn = page;
             entry.satp = satp_value;
-            entry.flags = new_pte & 0xFF;
+            entry.flags = pte & 0xFF;
 
             return (page << PAGE_SHIFT) | (vaddr & PAGE_MASK);
         }
