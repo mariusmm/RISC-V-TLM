@@ -196,7 +196,7 @@ RVI20 does not require misaligned loads and stores; the simulator supports them 
 ### 7.2 RVA20
 
 The `linux` profile on RV64 with `-F fd` (`RISCV_TLM -P linux -R 64 -F fd`) implements every mandatory extension of
-RVA20U64 and RVA20S64. RVA22 needs more: #107 and #112 to #115.
+RVA20U64 and RVA20S64. RVA22 needs more: #112 to #115.
 
 | Extension | RVA20 | State | Test |
 | --- | --- | --- | --- |
