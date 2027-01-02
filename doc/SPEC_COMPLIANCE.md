@@ -27,7 +27,7 @@ on RV32 and 2 on RV64. The `linux` profile generates a device tree that describe
 `rv64imac_zicntr_zicsr_zifencei_zihintpause_zihpm_zkt_svade` (or `rv32imac_...`), with `f` or `fd` after `a` when
 the FPU is enabled, and the multi-letter extensions of `-X` in canonical order
 (`rv64imafdc_zicntr_zicond_zicsr_zifencei_zihintpause_zihpm_zba_zbb_zbs_zkt_svade` with `-F fd -X b,zicond`).
-`riscv,isa-extensions` lists the same. See [RVA20 profile](#7-rva20-profile) for the extensions that are properties of
+`riscv,isa-extensions` lists the same. See [RISC-V profiles](#7-risc-v-profiles) for the extensions that are properties of
 the platform.
 
 ---
@@ -162,7 +162,38 @@ current results.
 
 ---
 
-## 7. RVA20 profile
+## 7. RISC-V profiles
+
+The RISC-V profiles are ratified sets of extensions that software can rely on. The simulator meets RVI20 and RVA20;
+RVA22 needs #112 to #115 (Sstc, #107, is optional in RVA22).
+
+| Profile | Simulator options | State |
+| --- | --- | --- |
+| RVI20U32 | `-R 32`, either profile | met |
+| RVI20U64 | `-R 64`, either profile | met |
+| RVA20U64, RVA20S64 | `-P linux -R 64 -F fd` | met |
+| RVA22U64, RVA22S64 | | not yet: priv 1.12, CMO, Zfhmin, Svpbmt, Svinval missing |
+
+### 7.1 RVI20
+
+RVI20U32 and RVI20U64 are the generic unprivileged profiles: RV32I or RV64I, and nothing else is mandatory. They
+describe what a user-mode program may assume; the privileged side is the execution environment's. Every configuration
+of the simulator meets them, in both profiles and with either XLEN.
+
+| Extension | RVI20 | State | Test |
+| --- | --- | --- | --- |
+| RV32I / RV64I | mandatory | implemented | riscv-tests `ui`; ACT4 |
+| M | optional | implemented | riscv-tests `um`; ACT4 |
+| A | optional | implemented | riscv-tests `ua`; ACT4 |
+| F, D | optional | implemented, with `-F f` / `-F fd` | riscv-tests `uf`, `ud`; ACT4 |
+| C | optional | implemented | riscv-tests `uc`; ACT4 |
+| Zifencei | optional | implemented | riscv-tests `fence_i`; ACT4 |
+| Zicntr | optional | implemented | ACT4 |
+| Zihpm | optional | `hpmcounter3`–`31` read zero | local `hints` |
+
+RVI20 does not require misaligned loads and stores; the simulator supports them in main memory anyway (Zicclsm).
+
+### 7.2 RVA20
 
 The `linux` profile on RV64 with `-F fd` (`RISCV_TLM -P linux -R 64 -F fd`) implements every mandatory extension of
 RVA20U64 and RVA20S64. RVA22 needs more: #107 and #112 to #115.
